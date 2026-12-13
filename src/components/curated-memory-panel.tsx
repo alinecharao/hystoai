@@ -117,10 +117,14 @@ export function CuratedMemoryPanel({
         if (error) throw error;
         if (!data) throw new Error("Esta anotação não está mais disponível. Recarregue a ficha.");
       } else {
+        const { data: anchorMessage, error: anchorMessageError } = await supabase
+          .from("messages").select("story_id").eq("id", anchor)
+          .eq("user_id", userId).eq("character_id", characterId).single();
+        if (anchorMessageError) throw anchorMessageError;
         const { error } = await supabase.from("story_memory_notes").insert({
           user_id: userId, character_id: characterId,
           anchor_message_id: anchor, source_message_id: sourceMessageId,
-          ...(storyId ? {story_id:storyId} : {}),
+          story_id: anchorMessage.story_id,
           category, body: content,
         });
         if (error) throw error;

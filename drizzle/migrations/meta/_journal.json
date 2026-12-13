@@ -43,6 +43,34 @@
       "when": 1792542663921,
       "tag": "0005_chat_generation_claims",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797178756889,
+      "tag": "0006_story_isolation_stage1",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797178790500,
+      "tag": "0007_story_isolation_stage2_rpcs",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797178800409,
+      "tag": "0008_visual_generation_quotas",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797178827443,
+      "tag": "0009_atomic_story_memory_checkpoint",
+      "breakpoints": true
     }
   ]
 }

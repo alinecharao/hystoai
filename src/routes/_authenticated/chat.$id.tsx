@@ -796,7 +796,7 @@ function ChatWindow({ character, stored }: { character: Character; stored: { id:
       const { data: selected, error: selectError } = await supabase
         .rpc("select_assistant_response_version", {
           p_assistant_message_id: assistantMessageId,
-          p_version_id: versionId,
+          p_version_id: versionId!,
         });
       if (selectError) throw selectError;
       if (!selected) throw new Error("A história avançou ou uma geração está em andamento. Atualize a conversa.");

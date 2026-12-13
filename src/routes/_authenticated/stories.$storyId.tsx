@@ -808,7 +808,7 @@ function ChatWindow({ character, story, stored }: { character: Character; story:
         .rpc("select_story_response_version", {
           p_story_id:story.id,
           p_assistant_message_id: assistantMessageId,
-          p_version_id: versionId,
+          p_version_id: versionId!,
         });
       if (selectError) throw selectError;
       if (!selected) throw new Error("A história avançou ou uma geração está em andamento. Atualize a conversa.");

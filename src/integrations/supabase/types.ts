@@ -20,6 +20,7 @@ export type Database = {
           character_id: string
           claim_token: string
           claimed_at: string
+          story_id: string
           user_id: string
         }
         ComputedFields: never
@@ -28,6 +29,7 @@ export type Database = {
           character_id: string
           claim_token?: string
           claimed_at?: string
+          story_id: string
           user_id: string
         }
         Update: {
@@ -35,6 +37,7 @@ export type Database = {
           character_id?: string
           claim_token?: string
           claimed_at?: string
+          story_id?: string
           user_id?: string
         }
         Relationships: [
@@ -44,6 +47,13 @@ export type Database = {
             isOneToOne: true
             referencedRelation: "messages"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "regeneration_claims_story_owner_character_fk"
+            columns: ["story_id", "user_id", "character_id"]
+            isOneToOne: false
+            referencedRelation: "stories"
+            referencedColumns: ["id", "user_id", "character_id"]
           },
         ]
       }
@@ -55,6 +65,7 @@ export type Database = {
           created_at: string
           id: string
           is_selected: boolean
+          story_id: string
           user_id: string
         }
         ComputedFields: never
@@ -65,6 +76,7 @@ export type Database = {
           created_at?: string
           id?: string
           is_selected?: boolean
+          story_id: string
           user_id: string
         }
         Update: {
@@ -74,6 +86,7 @@ export type Database = {
           created_at?: string
           id?: string
           is_selected?: boolean
+          story_id?: string
           user_id?: string
         }
         Relationships: [
@@ -83,6 +96,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "messages"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "versions_story_owner_character_fk"
+            columns: ["story_id", "user_id", "character_id"]
+            isOneToOne: false
+            referencedRelation: "stories"
+            referencedColumns: ["id", "user_id", "character_id"]
           },
         ]
       }
@@ -146,6 +166,7 @@ export type Database = {
           character_id: string
           claim_token: string
           claimed_at: string
+          story_id: string
           user_id: string
           user_message_id: string
         }
@@ -154,6 +175,7 @@ export type Database = {
           character_id: string
           claim_token?: string
           claimed_at?: string
+          story_id: string
           user_id: string
           user_message_id: string
         }
@@ -161,6 +183,7 @@ export type Database = {
           character_id?: string
           claim_token?: string
           claimed_at?: string
+          story_id?: string
           user_id?: string
           user_message_id?: string
         }
@@ -171,6 +194,13 @@ export type Database = {
             isOneToOne: true
             referencedRelation: "messages"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "generation_claims_story_owner_character_fk"
+            columns: ["story_id", "user_id", "character_id"]
+            isOneToOne: false
+            referencedRelation: "stories"
+            referencedColumns: ["id", "user_id", "character_id"]
           },
         ]
       }
@@ -183,6 +213,7 @@ export type Database = {
           id: string
           reply_to_message_id: string | null
           role: string
+          story_id: string
           user_id: string
         }
         ComputedFields: never
@@ -194,6 +225,7 @@ export type Database = {
           id?: string
           reply_to_message_id?: string | null
           role: string
+          story_id: string
           user_id?: string
         }
         Update: {
@@ -204,6 +236,7 @@ export type Database = {
           id?: string
           reply_to_message_id?: string | null
           role?: string
+          story_id?: string
           user_id?: string
         }
         Relationships: [
@@ -220,6 +253,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "messages"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "messages_story_owner_character_fk"
+            columns: ["story_id", "user_id", "character_id"]
+            isOneToOne: false
+            referencedRelation: "stories"
+            referencedColumns: ["id", "user_id", "character_id"]
           },
         ]
       }
@@ -275,6 +315,48 @@ export type Database = {
         }
         Relationships: []
       }
+      stories: {
+        Row: {
+          archived_at: string | null
+          character_id: string
+          created_at: string
+          id: string
+          is_legacy: boolean
+          title: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          archived_at?: string | null
+          character_id: string
+          created_at?: string
+          id?: string
+          is_legacy?: boolean
+          title?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          archived_at?: string | null
+          character_id?: string
+          created_at?: string
+          id?: string
+          is_legacy?: boolean
+          title?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stories_character_id_fkey"
+            columns: ["character_id"]
+            isOneToOne: false
+            referencedRelation: "characters"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       story_memories: {
         Row: {
           character_id: string
@@ -283,6 +365,7 @@ export type Database = {
           revision: number
           scene: string
           source_ids: string[]
+          story_id: string
           summary: string
           updated_at: string
           user_id: string
@@ -295,6 +378,7 @@ export type Database = {
           revision?: number
           scene?: string
           source_ids?: string[]
+          story_id: string
           summary?: string
           updated_at?: string
           user_id: string
@@ -306,17 +390,77 @@ export type Database = {
           revision?: number
           scene?: string
           source_ids?: string[]
+          story_id?: string
           summary?: string
           updated_at?: string
           user_id?: string
         }
         Relationships: [
           {
+            foreignKeyName: "legacy_memory_story_owner_character_fk"
+            columns: ["story_id", "user_id", "character_id"]
+            isOneToOne: false
+            referencedRelation: "stories"
+            referencedColumns: ["id", "user_id", "character_id"]
+          },
+          {
             foreignKeyName: "story_memories_character_id_fkey"
             columns: ["character_id"]
             isOneToOne: false
             referencedRelation: "characters"
             referencedColumns: ["id"]
+          },
+        ]
+      }
+      story_memory_checkpoints: {
+        Row: {
+          character_id: string
+          known_facts: string
+          last_processed_message_id: string | null
+          revision: number
+          scene: string
+          story_id: string
+          summary: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          character_id: string
+          known_facts?: string
+          last_processed_message_id?: string | null
+          revision?: number
+          scene?: string
+          story_id: string
+          summary?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          character_id?: string
+          known_facts?: string
+          last_processed_message_id?: string | null
+          revision?: number
+          scene?: string
+          story_id?: string
+          summary?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "story_memory_checkpoints_last_processed_message_id_fkey"
+            columns: ["last_processed_message_id"]
+            isOneToOne: false
+            referencedRelation: "messages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "story_memory_checkpoints_story_id_user_id_character_id_fkey"
+            columns: ["story_id", "user_id", "character_id"]
+            isOneToOne: false
+            referencedRelation: "stories"
+            referencedColumns: ["id", "user_id", "character_id"]
           },
         ]
       }
@@ -329,6 +473,7 @@ export type Database = {
           created_at: string
           id: string
           source_message_id: string | null
+          story_id: string
           updated_at: string
           user_id: string
         }
@@ -341,6 +486,7 @@ export type Database = {
           created_at?: string
           id?: string
           source_message_id?: string | null
+          story_id: string
           updated_at?: string
           user_id?: string
         }
@@ -352,10 +498,18 @@ export type Database = {
           created_at?: string
           id?: string
           source_message_id?: string | null
+          story_id?: string
           updated_at?: string
           user_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "notes_story_owner_character_fk"
+            columns: ["story_id", "user_id", "character_id"]
+            isOneToOne: false
+            referencedRelation: "stories"
+            referencedColumns: ["id", "user_id", "character_id"]
+          },
           {
             foreignKeyName: "story_memory_notes_character_id_fkey"
             columns: ["character_id"]
@@ -372,6 +526,28 @@ export type Database = {
           },
         ]
       }
+      visual_generation_reservations: {
+        Row: {
+          created_at: string
+          id: string
+          user_id: string
+          utc_day: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id: string
+          user_id: string
+          utc_day: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          user_id?: string
+          utc_day?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -385,6 +561,10 @@ export type Database = {
         }
         Returns: boolean
       }
+      append_story_user_message: {
+        Args: { p_content: string; p_message_id: string; p_story_id: string }
+        Returns: boolean
+      }
       claim_assistant_regeneration: {
         Args: { p_assistant_message_id: string; p_character_id: string }
         Returns: string
@@ -393,7 +573,48 @@ export type Database = {
         Args: { p_character_id: string; p_user_message_id: string }
         Returns: string
       }
+      claim_story_generation: {
+        Args: { p_story_id: string; p_user_message_id: string }
+        Returns: string
+      }
+      claim_story_regeneration: {
+        Args: { p_assistant_message_id: string; p_story_id: string }
+        Returns: string
+      }
+      clear_story_messages: { Args: { p_story_id: string }; Returns: boolean }
+      commit_chat_story_memory: {
+        Args: {
+          p_assistant_message_id: string
+          p_character_id: string
+          p_known_facts: string
+          p_scene: string
+          p_summary: string
+        }
+        Returns: boolean
+      }
+      commit_story_memory_checkpoint: {
+        Args: {
+          p_assistant_message_id: string
+          p_known_facts: string
+          p_scene: string
+          p_story_id: string
+          p_summary: string
+        }
+        Returns: boolean
+      }
+      delete_story_message: {
+        Args: { p_message_id: string; p_story_id: string }
+        Returns: boolean
+      }
       finish_assistant_regeneration: {
+        Args: {
+          p_assistant_message_id: string
+          p_claim_token: string
+          p_content: string
+        }
+        Returns: string
+      }
+      finish_story_regeneration: {
         Args: {
           p_assistant_message_id: string
           p_claim_token: string
@@ -409,8 +630,20 @@ export type Database = {
         Args: { p_claim_token: string; p_user_message_id: string }
         Returns: boolean
       }
+      reserve_visual_generation: {
+        Args: { p_request_id: string }
+        Returns: boolean
+      }
       select_assistant_response_version: {
         Args: { p_assistant_message_id: string; p_version_id: string }
+        Returns: boolean
+      }
+      select_story_response_version: {
+        Args: {
+          p_assistant_message_id: string
+          p_story_id: string
+          p_version_id: string
+        }
         Returns: boolean
       }
     }

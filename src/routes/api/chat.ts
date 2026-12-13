@@ -752,36 +752,18 @@ export const Route = createFileRoute("/api/chat")({
         // generation never had a chance to begin. Server-side RPCs still
         // protect the append against concurrent requests.
         if (!retrying && !regenerating) {
-          // The atomic RPC serializes competing sends for the same conversation.
-          // Keep the legacy insert path until the additive migration is deployed.
-          // Once the migration is confirmed, enable HYSTO_ATOMIC_APPEND=true.
-          if (process.env["HYSTO_ATOMIC_APPEND"] === "true") {
-            const { data: appended, error: appendError } = await supabase.rpc("append_chat_user_message", {
-              p_message_id: clientMessageId,
-              p_character_id: character.id,
-              p_content: text,
-            });
-            if (appendError) {
-              console.error("chat_atomic_append_failed", { code: appendError.code });
-              return json(503, "Não foi possível registrar a mensagem. Tente novamente.");
-            }
-            if (!appended) return json(409, "Já existe uma mensagem pendente ou este envio foi registrado. Atualize o histórico.");
-          } else {
-            const { error: insErr } = await supabase
-              .from("messages")
-              .insert({
-                id: clientMessageId,
-                client_message_id: clientMessageId,
-                character_id: character.id,
-                user_id: userId,
-                role: "user",
-                content: text,
-              });
-            if (insErr?.code === "23505") {
-              return json(409, "Este envio já foi registrado. Atualize o histórico.");
-            }
-            if (insErr) return json(500, insErr.message);
+          // The installed RPC serializes competing sends and lets the database
+          // attach the legacy story before enforcing story_id as required.
+          const { data: appended, error: appendError } = await supabase.rpc("append_chat_user_message", {
+            p_message_id: clientMessageId,
+            p_character_id: character.id,
+            p_content: text,
+          });
+          if (appendError) {
+            console.error("chat_atomic_append_failed", { code: appendError.code });
+            return json(503, "Não foi possível registrar a mensagem. Tente novamente.");
           }
+          if (!appended) return json(409, "Já existe uma mensagem pendente ou este envio foi registrado. Atualize o histórico.");
         }
 
         const routerFetch: typeof fetch = async (input, init) => {
@@ -1147,9 +1129,14 @@ export const Route = createFileRoute("/api/chat")({
                   savedAssistant = true;
                   return;
                 }
+                const { data: sourceMessage, error: sourceMessageError } = await supabase
+                  .from("messages").select("story_id")
+                  .eq("id", generationUserMessageId).eq("user_id", userId).single();
+                if (sourceMessageError) throw sourceMessageError;
                 const saveQuery = supabase.from("messages").insert({
                   character_id: character.id,
                   user_id: userId,
+                  story_id: sourceMessage.story_id,
                   role: "assistant",
                   content: cleanedReply,
                   reply_to_message_id: generationUserMessageId,
