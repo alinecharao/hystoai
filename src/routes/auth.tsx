@@ -3,6 +3,15 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable/index";
 
+// Connection failures are different from invalid credentials: don't suggest resetting a password.
+function describeAuthError(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  if (/failed to fetch|networkerror|network request failed|fetch failed|load failed|ERR_NAME_NOT_RESOLVED/i.test(message)) {
+    return "Não foi possível alcançar o servidor de autenticação. Verifique se o Preview está conectado ao Supabase, se o endereço do backend está acessível e tente recarregar a página. Seu e-mail ou senha não foram identificados como incorretos.";
+  }
+  return message || "Não foi possível concluir a autenticação.";
+}
+
 export const Route = createFileRoute("/auth")({
   head: () => ({
     meta: [
@@ -54,12 +63,12 @@ function AuthPage() {
       if (mode === "in") {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) {
-          setMsg(error.message);
+          setMsg(describeAuthError(error));
           return;
         }
         const { data: verified, error: verifyError } = await supabase.auth.getUser();
         if (verifyError || !verified.user) {
-          setMsg("Login realizado, mas não foi possível validar a sessão. Atualize a página e tente novamente.");
+          setMsg(verifyError ? describeAuthError(verifyError) : "Login realizado, mas não foi possível validar a sessão. Atualize a página e tente novamente.");
           return;
         }
         await navigate({ to: "/dashboard", replace: true });
@@ -69,13 +78,13 @@ function AuthPage() {
           password,
           options: { emailRedirectTo: window.location.origin },
         });
-        if (error) setMsg(error.message);
+        if (error) setMsg(describeAuthError(error));
         else if (!data.session) setMsg("Confira seu e-mail para confirmar a conta.");
         else await navigate({ to: "/dashboard", replace: true });
       }
     } catch (error) {
       console.warn("hysto_auth_request_failed", error);
-      setMsg("Não foi possível conectar à autenticação. Verifique sua conexão e tente novamente.");
+      setMsg(describeAuthError(error));
     } finally {
       // Network failures and provider exceptions must never leave login locked.
       setBusy(false);
@@ -90,10 +99,10 @@ function AuthPage() {
       const result = await lovable.auth.signInWithOAuth("google", {
         redirect_uri: `${window.location.origin}/auth`,
       });
-      if (result.error) setMsg(result.error.message);
+      if (result.error) setMsg(describeAuthError(result.error));
     } catch (error) {
       console.warn("hysto_google_auth_failed", error);
-      setMsg("Não foi possível iniciar o login com Google. Tente novamente.");
+      setMsg(describeAuthError(error));
     } finally {
       setBusy(false);
     }
