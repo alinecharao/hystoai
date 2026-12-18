@@ -2,53 +2,26 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { MessageCircleMore } from "lucide-react";
 import { useMemo } from "react";
-import lunaPortrait from "@/assets/luna-portrait.jpg";
-import rexPortrait from "@/assets/rex-portrait.jpg";
-import helenaPortrait from "@/assets/helena-portrait.jpg";
-import sherlockPortrait from "@/assets/sherlock-portrait.jpg";
 import { charactersQuery } from "@/lib/characters";
 import {
   activeRailItem, buildLegacyRailItems, buildStoryRailItems,
-  railNewConversationTarget, type ChatRailItem, type RecentCharacter, type RailStory,
+  railNewConversationTarget, type ChatRailItem, type RailStory,
 } from "@/lib/chat-rail";
 import { supabase } from "@/integrations/supabase/client";
 
-const presetPortraits: Record<string, string> = {
-  "Luna Corvo": lunaPortrait,
-  "Capitão Rex": rexPortrait,
-  "Dra. Helena": helenaPortrait,
-  Sherlock: sherlockPortrait,
-};
+import { characterImage } from "@/lib/character-portraits";
+import { recentCharactersQuery } from "@/lib/recent-characters";
 
 export const chatRailModeEnabled = import.meta.env["VITE_HYSTO_MULTI_STORIES"] === "true";
 
 export function ChatRail({ userId, horizontal = false }: { userId: string; horizontal?: boolean }) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const { data: characters = [], isPending: loadingCharacters, isError: charactersError } = useQuery(charactersQuery);
-  const characterKeys = useMemo(() => characters.map((character) => character.id).join("|"), [characters]);
+  const characterIds = useMemo(() => characters.map((character) => character.id), [characters]);
 
   const { data: recent = [], isPending: loadingRecent, isError: recentError, refetch: refreshLegacy } = useQuery({
-    queryKey: ["chat-rail-legacy", userId, characterKeys],
+    ...recentCharactersQuery(userId, characterIds),
     enabled: !chatRailModeEnabled && !loadingCharacters && !charactersError,
-    staleTime: 60_000,
-    queryFn: async (): Promise<RecentCharacter[]> => {
-      const results: RecentCharacter[] = [];
-      // Query only metadata for the signed-in account. Do not retrieve text or
-      // infer recency from the character's creation date or a truncated global page.
-      for (let i = 0; i < characters.length; i += 5) {
-        const batch = await Promise.all(characters.slice(i, i + 5).map(async (character) => {
-          const { data, error } = await supabase.from("messages")
-            .select("created_at")
-            .eq("user_id", userId).eq("character_id", character.id)
-            .order("created_at", { ascending: false })
-            .order("id", { ascending: false }).limit(1).maybeSingle();
-          if (error) throw error;
-          return data ? { characterId: character.id, updatedAt: data.created_at } : null;
-        }));
-        for (const item of batch) if (item) results.push(item);
-      }
-      return results;
-    },
   });
 
   const { data: stories = [], isPending: loadingStories, isError: storiesError, refetch: refreshStories } = useQuery({
@@ -147,7 +120,7 @@ function ChatRailLink({
   item, title, active, duplicated,
 }: { item: ChatRailItem; title: string; active: boolean; duplicated: boolean }) {
   const className = `group relative block size-9 shrink-0 overflow-visible rounded-full border-[1.5px] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background ${active ? "border-primary ring-2 ring-primary/35" : "border-border/80 hover:border-primary/70"}`;
-  const image = item.imageUrl || presetPortraits[item.characterName];
+  const image = characterImage({ image_url: item.imageUrl, name: item.characterName });
   const content = (
     <>
       {image ? (

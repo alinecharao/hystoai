@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { charactersQuery } from "@/lib/characters";
-import { Catalog } from "./dashboard";
+import { Catalog } from "@/components/character-catalog";
 
 export const Route = createFileRoute("/_authenticated/characters/")({
   head: () => ({ meta: [
