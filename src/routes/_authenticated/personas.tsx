@@ -29,7 +29,6 @@ function PersonasPage() {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
   const [photoUrl, setPhotoUrl] = useState("");
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
@@ -55,7 +54,6 @@ function PersonasPage() {
     setFormError("");
     setEditing(persona?.id ?? null);
     setName(persona?.name ?? "");
-    setDescription(persona?.description ?? "");
     setPhotoUrl(persona?.photo_url ?? "");
     setPhotoFile(null);
     setPhotoPreview(null);

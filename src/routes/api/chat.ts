@@ -143,7 +143,6 @@ function buildCharacterPromptSections(character: {
   const explicitCanon = extractTaggedSection(background, "CHARACTER_CANON");
   const explicitCurrentStory = extractTaggedSection(background, "CURRENT_STORY");
   const explicitStyleExamples = extractTaggedSection(background, "STYLE_EXAMPLES");
-  const untaggedBackground = stripTaggedSections(background);
 
   const canon = [
     character.description && `APRESENTAÇÃO: ${character.description}`,

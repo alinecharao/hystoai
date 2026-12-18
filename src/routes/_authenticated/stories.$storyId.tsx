@@ -40,7 +40,6 @@ import {
   parseCommand,
   parseNarrativeSegments,
   commandMarker,
-  SCENE_COMMANDS,
   type Character,
 } from "@/lib/characters";
 import { storyQuery, storyMessagesQuery, type Story } from "@/lib/stories";
@@ -929,7 +928,7 @@ function ChatWindow({ character, story, stored }: { character: Character; story:
 
         <Conversation className="relative z-10 min-h-0">
           <ConversationContent className="mx-auto w-full max-w-3xl gap-5 px-4 pb-8 pt-6 sm:px-5 sm:py-8">
-            {character.opening_scene && <Bubble role="assistant" text={character.opening_scene} character={character} showThoughts={showThoughts} />}
+            {character.opening_scene && <Bubble role="assistant" text={character.opening_scene} showThoughts={showThoughts} />}
             {visibleMessageStart === 0 && stored.length >= 100 && (
               <div className="pb-2 text-center">
                 <p className="mb-2 text-xs text-muted-foreground">A tela carrega somente as mensagens mais recentes; consulte todas as páginas no histórico.</p>
@@ -981,7 +980,7 @@ function ChatWindow({ character, story, stored }: { character: Character; story:
 
               return (
                 <div key={message.id} className="group/message" data-chat-message={message.id}>
-                  <Bubble role={message.role} character={character} showThoughts={showThoughts} text={shownText} />
+                  <Bubble role={message.role} showThoughts={showThoughts} text={shownText} />
                   {(
                     <div className={`mt-1 flex flex-wrap items-center gap-1 px-1 ${message.role === "user" ? "justify-end" : "justify-start"}`}>
                       {canManageAssistant && versions.length > 0 && (
@@ -1275,7 +1274,7 @@ function CharacterDialog({ character, open, onOpenChange, showThoughts, onThough
   );
 }
 
-function Bubble({ role, text, character, showThoughts }: { role: string; text: string; character: Character; showThoughts: boolean }) {
+function Bubble({ role, text, showThoughts }: { role: string; text: string; showThoughts: boolean }) {
   if (role === "user") {
     const command = parseCommand(text);
     if (command) return <div className="flex justify-center"><span className="rounded-full border border-primary/40 bg-chat-glass px-4 py-1.5 text-xs text-primary">{command.icon} {command.label}</span></div>;
