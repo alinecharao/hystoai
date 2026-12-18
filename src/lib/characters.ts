@@ -1,3 +1,4 @@
+import { resolveLegacyStory, scopeConversation } from "@/lib/legacy-story";
 import { queryOptions } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
@@ -24,73 +25,7 @@ export function parseCommand(text: string) {
   return SCENE_COMMANDS.find((c) => c.id === m[1]) ?? null;
 }
 
-// Model-facing structure tags must never be shown as narrative text.
-export function stripNarrativeControlTags(value: string): string {
-  return value
-    .replace(/<\/?(?:USER_TEXT|DIALOGUE|MENTAL_SPEECH|MEMORY_OR_DREAM|CHARACTER_CANON|CURRENT_STORY|STORY_BACKGROUND|STYLE_EXAMPLES|USER_PERSONA|STORY_MEMORY)(?:\s+[^<>]*?)?\s*\/?>/gi, "")
-    .replace(/<\/?(?:thought|thinking)\s*>/gi, (tag) => tag.toLowerCase().startsWith("</") ? "</thought>" : "<thought>");
-}
-
-export type NarrativeSegment = { type: "body" | "thought"; text: string };
-
-export function parseNarrativeSegments(text: string): NarrativeSegment[] {
-  // The model sometimes closes a thought by repeating [pensamento] instead
-  // of [/pensamento]. Parse marker pairs in their original order so both
-  // forms render as a thought WITHOUT moving any part of the story.
-  //
-  // Unpaired openings are treated as ordinary body text, never as a thought
-  // that would swallow all subsequent dialogue.
-  const normalized = stripNarrativeControlTags(text);
-  const markers = /\[\s*\/?\s*pensamento\s*\]|<\s*\/?\s*thought\s*>/gi;
-  const segments: NarrativeSegment[] = [];
-  let body = "";
-  let thought = "";
-  let insideThought = false;
-  let cursor = 0;
-
-  const emit = (type: NarrativeSegment["type"], value: string) => {
-    const content = value.trim();
-    if (!content) return;
-    if (type === "body" && segments.at(-1)?.type === "body") {
-      segments[segments.length - 1]!.text += "\n" + content;
-    } else {
-      segments.push({ type, text: content });
-    }
-  };
-
-  for (const match of normalized.matchAll(markers)) {
-    const position = match.index ?? cursor;
-    if (insideThought) thought += normalized.slice(cursor, position);
-    else body += normalized.slice(cursor, position);
-
-    const marker = match[0];
-    const closing = /^\[\s*\/|^<\s*\//i.test(marker);
-    if (insideThought) {
-      // Explicit closing marker OR a repeated opening marker: both close
-      // the currently open thought; the second case fixes Gemini/Groq output.
-      emit("thought", thought);
-      thought = "";
-      insideThought = false;
-    } else if (!closing) {
-      emit("body", body);
-      body = "";
-      insideThought = true;
-    }
-    // Ignore unmatched closing tokens; do not expose transport tags.
-    cursor = position + marker.length;
-  }
-
-  if (insideThought) {
-    // One orphan opening tag is not a thought. Preserve readable text
-    // without exposing the tag or reinterpreting following dialogue.
-    body += thought + normalized.slice(cursor);
-  } else {
-    body += normalized.slice(cursor);
-  }
-  emit("body", body);
-
-  return segments.length ? segments : [{ type: "body", text: normalized.replace(markers, "").trim() }];
-}
+export { stripNarrativeControlTags, parseNarrativeSegments, type NarrativeSegment } from "@/lib/narrative-segments";
 
 export const charactersQuery = queryOptions({
   queryKey: ["characters"],
@@ -115,13 +50,15 @@ export const characterQuery = (id: string) =>
     },
   });
 
-export const messagesQuery = (characterId: string) =>
+export const messagesQuery = (characterId: string, userId: string) =>
   queryOptions({
-    queryKey: ["messages", characterId],
+    queryKey: ["messages", characterId, userId],
     queryFn: async () => {
-      const { data, error } = await supabase
+      const storyId = await resolveLegacyStory(supabase, userId, characterId);
+      const { data, error } = await scopeConversation(supabase
         .from("messages")
-        .select("id, role, content, reply_to_message_id")
+        .select("id, role, content, reply_to_message_id"), storyId)
+        .eq("user_id", userId)
         .eq("character_id", characterId)
         // Supabase returns at most 1,000 rows by default. Fetch newest first,
         // otherwise long stories display only old messages and appear to lose history.

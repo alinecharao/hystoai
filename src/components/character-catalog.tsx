@@ -48,7 +48,7 @@ export function Catalog({ mineOnly = false }: { mineOnly?: boolean }) {
             <h1 className="truncate font-display text-3xl sm:text-4xl">Personagens</h1>
           </div>
           <div className="flex shrink-0 items-center gap-1">
-            <Button type="button" variant="ghost" size="icon" className="rounded-full" aria-label="Buscar personagens" aria-expanded={searchOpen} onClick={() => setSearchOpen((open) => !open)}>
+            <Button type="button" variant="ghost" size="icon" className="rounded-full" aria-label="Buscar personagens" aria-expanded={searchOpen} onClick={() => { if (searchOpen) setSearch(""); setSearchOpen(!searchOpen); }}>
               <Search />
             </Button>
             <Button asChild size="icon" className="rounded-full" aria-label="Criar personagem">
@@ -104,7 +104,7 @@ export function Catalog({ mineOnly = false }: { mineOnly?: boolean }) {
           </div>
         ) : (
           <div className="grid min-h-64 place-items-center text-center">
-            <div><Compass className="mx-auto mb-3 size-7 text-primary" /><p className="text-sm text-muted-foreground">{activeTab === "recent" ? "Nenhuma conversa iniciada ainda." : "Você ainda não criou personagens."}</p></div>
+            <div><Compass className="mx-auto mb-3 size-7 text-primary" /><p className="text-sm text-muted-foreground">{search.trim() ? "Nenhum personagem encontrado." : activeTab === "recent" ? "Nenhuma conversa iniciada ainda." : "Você ainda não criou personagens."}</p></div>
           </div>
         )}
       </div>
@@ -146,7 +146,7 @@ function CharacterCard({ character, editable }: { character: Character; editable
         body: JSON.stringify({ characterId: character.id, all: true }),
       });
       if (!response.ok) throw new Error("Não foi possível excluir a conversa.");
-      await qc.invalidateQueries({ queryKey: ["messages", character.id] });
+      await Promise.all([qc.invalidateQueries({ queryKey: ["messages", character.id] }), qc.invalidateQueries({ queryKey: ["chat-rail-legacy"] })]);
       window.alert("Conversa excluída. O personagem foi mantido.");
     } catch (error) {
       window.alert(error instanceof Error ? error.message : "Erro ao excluir conversa.");

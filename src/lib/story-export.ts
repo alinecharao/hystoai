@@ -1,3 +1,4 @@
+import { resolveLegacyStory, scopeConversation } from "@/lib/legacy-story";
 import { supabase } from "@/integrations/supabase/client";
 
 export type ExportMessage = { id: string; role: string; content: string; created_at: string; reply_to_message_id: string | null; client_message_id: string | null };
@@ -31,6 +32,7 @@ export async function readStoryExport(
   character: { id: string; name: string },
   storyId?: string,
 ): Promise<StoryExport> {
+  const readStoryId = storyId ?? await resolveLegacyStory(supabase, userId, character.id);
   const snapshotAt = new Date().toISOString();
   const messages: ExportMessage[] = [];
   for (let page = 0; page < MAX_PAGES; page++) {
@@ -38,7 +40,7 @@ export async function readStoryExport(
       .select("id, role, content, created_at, reply_to_message_id, client_message_id")
       .eq("user_id",userId).eq("character_id",character.id)
       .lte("created_at",snapshotAt);
-    if(storyId)query=query.eq("story_id",storyId);
+    query = scopeConversation(query, readStoryId);
     const {data,error}=await query.order("created_at",{ascending:true})
       .order("id",{ascending:true}).range(page*PAGE_SIZE,(page+1)*PAGE_SIZE-1);
     if (error) throw new Error("Falha ao consultar o histórico completo para exportação.");
@@ -64,21 +66,26 @@ export async function readStoryExport(
   let memoryQuery = supabase.from(memoryTable)
     .select("summary, scene, known_facts, last_processed_message_id, updated_at")
     .eq("user_id", userId).eq("character_id", character.id);
-  if (storyId) memoryQuery = memoryQuery.eq("story_id", storyId);
+  memoryQuery = scopeConversation(memoryQuery, readStoryId);
   const { data: memoryCheckpoint, error: memoryError } = await memoryQuery.maybeSingle();
   if (memoryError) throw new Error("Falha ao incluir a memória consolidada na exportação.");
 
   const assistantIds = messages.filter((item) => item.role === "assistant").map((item) => item.id);
   const assistantVersions: ExportVersion[] = [];
   for (let start = 0; start < assistantIds.length; start += 100) {
-    let query=supabase.from("assistant_response_versions")
+    for (let page = 0; page < MAX_PAGES; page++) {
+      let query=supabase.from("assistant_response_versions")
       .select("id, assistant_message_id, content, is_selected, created_at")
       .eq("user_id",userId).eq("character_id",character.id)
       .in("assistant_message_id",assistantIds.slice(start,start+100));
-    if(storyId)query=query.eq("story_id",storyId);
-    const {data,error}=await query.order("created_at",{ascending:true}).order("id",{ascending:true});
-    if (error) throw new Error("Falha ao incluir as versões alternativas; exportação interrompida.");
-    assistantVersions.push(...(data ?? []));
+      query = scopeConversation(query, readStoryId);
+      const {data,error}=await query.lte("created_at",snapshotAt).order("created_at",{ascending:true})
+        .order("id",{ascending:true}).range(page*PAGE_SIZE,(page+1)*PAGE_SIZE-1);
+      if (error) throw new Error("Falha ao incluir as versões alternativas; exportação interrompida.");
+      assistantVersions.push(...(data ?? []));
+      if (!data || data.length < PAGE_SIZE) break;
+      if (page === MAX_PAGES - 1) throw new Error("Limite de exportação de versões excedido.");
+    }
   }
   let curatedNotes: ExportNote[] = [];
   if (messages[0]) {
@@ -86,17 +93,22 @@ export async function readStoryExport(
       .select("id, category, body, source_message_id")
       .eq("user_id",userId).eq("character_id",character.id)
       .eq("anchor_message_id",messages[0].id);
-    if(storyId)query=query.eq("story_id",storyId);
+    query = scopeConversation(query, readStoryId);
     const {data,error}=await query.order("created_at",{ascending:true}).order("id",{ascending:true});
     if (error) throw new Error("Falha ao incluir as memórias manuais; exportação interrompida.");
     curatedNotes = data ?? [];
   }
+  const checkpointIndex = messages.findIndex(m => m.id === memoryCheckpoint?.last_processed_message_id && m.role === "assistant");
+  const validCheckpoint = checkpointIndex >= 0 && !assistantVersions.some(v => v.assistant_message_id === memoryCheckpoint?.last_processed_message_id && v.is_selected);
+  const safeCheckpoint = validCheckpoint && memoryCheckpoint
+    ? { ...memoryCheckpoint, scene: checkpointIndex === messages.length - 1 ? memoryCheckpoint.scene : "" }
+    : null;
   return {
     schema: "hysto-story-export-v2",
     exported_at: snapshotAt,
     character,
     ...(storyId && storyMetadata ? { story_id: storyId, story: storyMetadata } : {}),
-    memory_checkpoint: memoryCheckpoint,
+    memory_checkpoint: safeCheckpoint,
     messages,
     assistant_versions: assistantVersions,
     curated_notes: curatedNotes,

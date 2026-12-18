@@ -16,7 +16,7 @@ describe("manual story memory bootstrap", () => {
     expect(result.turns.map((t) => t.id)).toEqual(["a1", "u2", "a2"]);
     expect(result.turns[1]?.content).toContain("[TRECHO OMITIDO]");
     expect(result.turns[1]?.content.length).toBeLessThan(450);
-    expect(result.partial).toBe(false);
+    expect(result.partial).toBe(true);
     expect(turns[1]?.content).toHaveLength(800);
   });
 

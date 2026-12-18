@@ -46,7 +46,7 @@ export function buildStoryMemoryHistory(
 export function readStoryMemoryJson(value: string): Pick<StoryMemorySnapshot, "summary" | "scene" | "known_facts"> | null {
   let parsed: unknown;
   try {
-    const raw = value.trim().replace(/^\`\`\`(?:json)?\s*/i, "").replace(/\s*\`\`\`$/, "");
+    const raw = value.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
     parsed = JSON.parse(raw);
   } catch {
     return null;

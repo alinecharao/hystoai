@@ -4,7 +4,7 @@ import type { NarrativeTurn } from "@/lib/story-memory";
 export const MEMORY_BOOTSTRAP_MAX_TURNS = 36;
 export const MEMORY_BOOTSTRAP_MAX_CHARS = 380;
 
-function compactMessage(value: string): string {
+export function compactMessage(value: string): string {
   const text = value.trim();
   if (text.length <= MEMORY_BOOTSTRAP_MAX_CHARS) return text;
   // Truncation is explicit; the model must not infer omitted events.
@@ -23,7 +23,8 @@ export function prepareMemoryBootstrapTurns(
       role: turn.role,
       content: compactMessage(turn.content),
     })),
-    partial: hasOlderTurns || mostRecentFirst.length > MEMORY_BOOTSTRAP_MAX_TURNS,
+    partial: hasOlderTurns || mostRecentFirst.length > MEMORY_BOOTSTRAP_MAX_TURNS ||
+      chosen.some(turn => turn.content.trim().length > MEMORY_BOOTSTRAP_MAX_CHARS),
   };
 }
 

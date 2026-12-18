@@ -41,7 +41,8 @@ import {
 
 import { storyMessagesQuery, type Story } from "@/lib/stories";
 import { characterImage } from "@/lib/character-portraits";
-import { scopeStory } from "@/lib/chat-story-scope";
+import { visibleNarrativeText } from "@/lib/narrative-segments";
+import { resolveLegacyStory, scopeConversation } from "@/lib/legacy-story";
 import type { User } from "@supabase/supabase-js";
 
 type AiProvider = "auto" | "gemini" | "groq" | "openrouter" | "kimi" | "openai";
@@ -61,7 +62,7 @@ function Avatar({ character, className }: { character: Character; className: str
   return <span className={`${className} flex shrink-0 items-center justify-center rounded-full bg-secondary`}>{character.avatar}</span>;
 }
 
-type Persona = { id: string; name: string; description: string; is_default?: boolean };
+type Persona = { id: string; name: string; description: string; role_description?: string; is_default?: boolean };
 type AssistantVersion = { id: string; assistant_message_id: string; content: string; is_selected: boolean; created_at: string };
 
 export function ChatWindow({ character, story, stored, user }: {
@@ -73,8 +74,8 @@ export function ChatWindow({ character, story, stored, user }: {
   const storyId = story?.id;
   const conversationId = storyId ?? character.id;
   const api = story ? "/api/story-chat" : "/api/chat";
-  const messageQuery = storyId ? storyMessagesQuery(user.id, storyId) : messagesQuery(character.id);
-  const versionsKey = [story ? "story-response-versions" : "response-versions", conversationId];
+  const messageQuery = storyId ? storyMessagesQuery(user.id, storyId) : messagesQuery(character.id, user.id);
+  const versionsKey = [story ? "story-response-versions" : "response-versions", user.id, conversationId];
   const qc = useQueryClient();
   const navigate = useNavigate();
   const { data: chatFeatureFlags } = useQuery({
@@ -97,8 +98,8 @@ export function ChatWindow({ character, story, stored, user }: {
       // Avoid transferring every long-form reply of an old story on mobile.
       const assistantIds = stored.filter((item) => item.role === "assistant").map((item) => item.id);
       if (!assistantIds.length) return [];
-      const { data, error } = await scopeStory(supabase.from("assistant_response_versions")
-        .select("id, assistant_message_id, content, is_selected, created_at"), storyId)
+      const { data, error } = await scopeConversation(supabase.from("assistant_response_versions")
+        .select("id, assistant_message_id, content, is_selected, created_at"), storyId ?? await resolveLegacyStory(supabase, user.id, character.id))
         .eq("character_id", character.id)
         .eq("user_id", user.id)
         .in("assistant_message_id", assistantIds)
@@ -116,16 +117,16 @@ export function ChatWindow({ character, story, stored, user }: {
     enabled: responseVersionsEnabled && versionViewerMessageId !== null,
     queryFn: async () => {
       if (!versionViewerMessageId) throw new Error("Mensagem não selecionada.");
-      const { data: source, error: sourceError } = await scopeStory(supabase.from("messages")
-        .select("id, content, role"), storyId)
+      const { data: source, error: sourceError } = await scopeConversation(supabase.from("messages")
+        .select("id, content, role"), storyId ?? await resolveLegacyStory(supabase, user.id, character.id))
         .eq("id", versionViewerMessageId)
         .eq("user_id", user.id)
         .eq("character_id", character.id)
         .eq("role", "assistant")
         .maybeSingle();
       if (sourceError || !source) throw new Error("Não foi possível carregar a resposta original.");
-      const { data: alternatives, error: alternativesError } = await scopeStory(supabase.from("assistant_response_versions")
-        .select("id, content, is_selected"), storyId)
+      const { data: alternatives, error: alternativesError } = await scopeConversation(supabase.from("assistant_response_versions")
+        .select("id, content, is_selected"), storyId ?? await resolveLegacyStory(supabase, user.id, character.id))
         .eq("user_id", user.id)
         .eq("character_id", character.id)
         .eq("assistant_message_id", source.id)
@@ -273,7 +274,7 @@ export function ChatWindow({ character, story, stored, user }: {
     let cancelled = false;
     const load = async () => {
       const { data, error } = await supabase.from("personas")
-        .select("id, name, description, is_default").order("created_at", { ascending: true });
+        .select("id, name, description, role_description, is_default").order("created_at", { ascending: true });
       if (error) { console.warn("personas_load_failed", error.message); return; }
       if (cancelled) return;
       const items = (data ?? []) as Persona[];
@@ -294,7 +295,7 @@ export function ChatWindow({ character, story, stored, user }: {
   const openPersonaEditor = (persona?: Persona) => {
     setEditingPersonaId(persona?.id ?? null);
     setPersonaName(persona?.name ?? "");
-    setPersonaDescription(persona?.description ?? "");
+    setPersonaDescription(persona?.role_description?.trim() || persona?.description || "");
     setPersonaDialog(true);
   };
 
@@ -303,11 +304,11 @@ export function ChatWindow({ character, story, stored, user }: {
     if (!name || personaSaving) return;
     setPersonaSaving(true);
     try {
-      const payload = { name, description: personaDescription.trim(), user_id: user.id };
+      const payload = { name, description: personaDescription.trim(), role_description: personaDescription.trim(), user_id: user.id };
       const query = editingPersonaId
         ? supabase.from("personas").update(payload as never).eq("id", editingPersonaId).eq("user_id", user.id)
         : supabase.from("personas").insert(payload as never);
-      const { data, error } = await query.select("id, name, description, is_default").single();
+      const { data, error } = await query.select("id, name, description, role_description, is_default").single();
       if (error) throw error;
       const saved = data as Persona;
       setPersonas((current) => [...current.filter((p) => p.id !== saved.id), saved]);
@@ -343,8 +344,8 @@ export function ChatWindow({ character, story, stored, user }: {
     setHistoryError(null);
     try {
       const bounds = historyPageRange(page);
-      const { data, error } = await scopeStory(supabase.from("messages")
-        .select("id, role, content"), storyId)
+      const { data, error } = await scopeConversation(supabase.from("messages")
+        .select("id, role, content"), storyId ?? await resolveLegacyStory(supabase, user.id, character.id))
         .eq("character_id", character.id)
         .eq("user_id", user.id)
         .order("created_at", { ascending: true })
@@ -356,8 +357,8 @@ export function ChatWindow({ character, story, stored, user }: {
       if (responseVersionsEnabled) {
         const assistantIds = pageRows.filter((item) => item.role === "assistant").map((item) => item.id);
         if (assistantIds.length > 0) {
-          const { data: selected, error: selectionError } = await scopeStory(supabase.from("assistant_response_versions")
-            .select("assistant_message_id, content"), storyId)
+          const { data: selected, error: selectionError } = await scopeConversation(supabase.from("assistant_response_versions")
+            .select("assistant_message_id, content"), storyId ?? await resolveLegacyStory(supabase, user.id, character.id))
             .eq("character_id", character.id)
             .eq("user_id", user.id)
             .eq("is_selected", true)
@@ -453,6 +454,7 @@ export function ChatWindow({ character, story, stored, user }: {
       const [fresh] = await Promise.all([
         qc.fetchQuery(messageQuery),
         qc.invalidateQueries({ queryKey: versionsKey }),
+        qc.invalidateQueries({ queryKey: [story ? "chat-rail-stories" : "chat-rail-legacy", user.id] }),
       ]);
       if (failedTurn) {
         setInput((current) => draftAfterFailedSubmission(fresh, failedTurn.id, failedTurn.text, current));
@@ -599,7 +601,7 @@ export function ChatWindow({ character, story, stored, user }: {
       deletionConfirmed = true;
       const fresh = await qc.fetchQuery(messageQuery);
       setMessages(toPersistedChatMessages(fresh));
-      await qc.invalidateQueries({ queryKey: versionsKey });
+      await Promise.all([qc.invalidateQueries({ queryKey: versionsKey }), qc.invalidateQueries({ queryKey: [story ? "chat-rail-stories" : "chat-rail-legacy", user.id] }), qc.invalidateQueries({ queryKey: ["story-notes-anchor", character.id, user.id] }), qc.invalidateQueries({ queryKey: ["story-memory", character.id, user.id] })]);
     } catch (deleteError) {
       if (deletionConfirmed) {
         alert("A exclusão foi confirmada, mas não foi possível atualizar a tela. Recarregue a conversa.");
@@ -702,7 +704,7 @@ export function ChatWindow({ character, story, stored, user }: {
       // No optimistic filter: another tab may have altered linked responses.
       const fresh = await qc.fetchQuery(messageQuery);
       setMessages(toPersistedChatMessages(fresh));
-      await qc.invalidateQueries({ queryKey: versionsKey });
+      await Promise.all([qc.invalidateQueries({ queryKey: versionsKey }), qc.invalidateQueries({ queryKey: [story ? "chat-rail-stories" : "chat-rail-legacy", user.id] }), qc.invalidateQueries({ queryKey: ["story-notes-anchor", character.id, user.id] }), qc.invalidateQueries({ queryKey: ["story-memory", character.id, user.id] })]);
     } catch (deleteError) {
       if (deletionConfirmed) {
         alert("A mensagem foi apagada, mas a tela não sincronizou. Atualize a conversa.");
@@ -802,7 +804,7 @@ export function ChatWindow({ character, story, stored, user }: {
               {viewedVersions?.map((item, index) => (
                 <div key={item.id} className="rounded-xl border border-border p-3">
                   <p className="mb-2 text-xs font-medium text-muted-foreground">Versão {index + 1}{item.selected ? " · Escolhida" : ""}</p>
-                  <div className="whitespace-pre-wrap break-words text-sm">{item.content}</div>
+                  <div className="whitespace-pre-wrap break-words text-sm">{visibleNarrativeText(item.content, showThoughts)}</div>
                 </div>
               ))}
             </div>
@@ -823,7 +825,7 @@ export function ChatWindow({ character, story, stored, user }: {
             {historyRows.map((message) => (
               <div key={message.id} className="rounded-xl border border-border/60 p-3">
                 <p className="mb-2 text-xs font-semibold text-muted-foreground">{message.role === "user" ? "Você" : character.name}</p>
-                <div className="whitespace-pre-wrap break-words text-sm leading-relaxed">{message.content}</div>
+                <div className="whitespace-pre-wrap break-words text-sm leading-relaxed">{message.role === "assistant" ? visibleNarrativeText(message.content, showThoughts) : message.content}</div>
                 {responseVersionsEnabled && message.role === "assistant" && (
                   <Button type="button" variant="outline" size="sm" className="mt-3"
                     onClick={() => { setHistoryDialog(false); setVersionViewerMessageId(message.id); }}>
@@ -1108,7 +1110,7 @@ export function ChatWindow({ character, story, stored, user }: {
                 aria-label="Preparar imagem da última cena" disabled={busy || deletingMessages || versionChanging}
                 onClick={()=>{
                   const anchor= [...stored].reverse().find(m=>m.role==="assistant");
-                  openVisual("image",anchor?{id:anchor.id,role:"assistant",text:anchor.content}:null);
+                  openVisual("image",anchor?{id:anchor.id,role:"assistant",text:responseVersions.find(v => v.assistant_message_id === anchor.id && v.is_selected)?.content ?? anchor.content}:null);
                 }}
                 className="size-9 shrink-0 rounded-full border-primary/35">
                 <ImageIcon className="size-4"/>
@@ -1117,7 +1119,7 @@ export function ChatWindow({ character, story, stored, user }: {
                 aria-label="Preparar vídeo da última cena" disabled={busy || deletingMessages || versionChanging}
                 onClick={()=>{
                   const anchor=[...stored].reverse().find(m=>m.role==="assistant");
-                  openVisual("video",anchor?{id:anchor.id,role:"assistant",text:anchor.content}:null);
+                  openVisual("video",anchor?{id:anchor.id,role:"assistant",text:responseVersions.find(v => v.assistant_message_id === anchor.id && v.is_selected)?.content ?? anchor.content}:null);
                 }}
                 className="size-9 shrink-0 rounded-full border-primary/35">
                 <Film className="size-4"/>

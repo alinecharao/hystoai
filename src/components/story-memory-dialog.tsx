@@ -1,3 +1,4 @@
+import { resolveLegacyStory, scopeConversation } from "@/lib/legacy-story";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Brain, RefreshCw } from "lucide-react";
@@ -62,7 +63,8 @@ export function StoryMemoryDialog({
       let query=supabase.from(storyId ? "story_memory_checkpoints" : "story_memories")
         .select("summary, scene, known_facts, last_processed_message_id, updated_at")
         .eq("character_id",characterId).eq("user_id",userId);
-      if(storyId)query=query.eq("story_id",storyId);
+      const readStoryId = storyId ?? await resolveLegacyStory(supabase, userId, characterId);
+      query = scopeConversation(query, readStoryId);
       const {data,error}=await query.maybeSingle();
       if (error) throw error;
       if (!data?.last_processed_message_id) return { status: "missing", memory: null };
@@ -71,7 +73,7 @@ export function StoryMemoryDialog({
       let anchorQuery=supabase.from("messages").select("id,role")
         .eq("id",data.last_processed_message_id)
         .eq("user_id",userId).eq("character_id",characterId);
-      if(storyId)anchorQuery=anchorQuery.eq("story_id",storyId);
+      anchorQuery = scopeConversation(anchorQuery, readStoryId);
       const {data:anchor,error:anchorError}=await anchorQuery.maybeSingle();
       if (anchorError) throw anchorError;
       if (anchor?.role !== "assistant") return { status: "checkpoint_missing", memory: null };
@@ -80,7 +82,7 @@ export function StoryMemoryDialog({
           .select("id").eq("assistant_message_id",anchor.id)
           .eq("user_id",userId).eq("character_id",characterId)
           .eq("is_selected",true);
-        if(storyId)versionQuery=versionQuery.eq("story_id",storyId);
+        versionQuery = scopeConversation(versionQuery, readStoryId);
         const {data:discardedOriginal,error:versionError}=await versionQuery.maybeSingle();
         if (versionError) throw versionError;
         if (discardedOriginal) return { status: "alternative_selected", memory: null };

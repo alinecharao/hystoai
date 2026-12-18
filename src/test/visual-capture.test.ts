@@ -27,3 +27,10 @@ describe("visual capture suggestions without generation", () => {
     expect(readVisualPrefs('{"mode":"off","frequency":"rare"}')).toEqual({mode:"off",frequency:"rare"});
   });
 });
+
+it("does not use XML or repeated-marker thoughts as visual scene evidence", () => {
+  const prompt = buildVisualPrompt("Luna", "Luz na janela.<thought>SEGREDO XML</thought>[pensamento]SEGREDO REPETIDO[pensamento] Ela sorri.", "image");
+  expect(prompt).toContain("Luz na janela.");
+  expect(prompt).toContain("Ela sorri.");
+  expect(prompt).not.toContain("SEGREDO");
+});

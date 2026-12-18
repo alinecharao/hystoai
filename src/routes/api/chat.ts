@@ -1,3 +1,4 @@
+import { resolveLegacyStory } from "@/lib/legacy-story";
 import { createFileRoute } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
@@ -36,39 +37,20 @@ export const Route = createFileRoute("/api/chat")({
           return json(400, "Exclusão inválida. Informe um ID exato de mensagem ou confirme a exclusão de toda a conversa.");
         }
 
-        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-
-        if (deletion.type === "conversation") {
-          const { error } = await supabaseAdmin
-            .from("messages")
-            .delete()
-            .eq("character_id", deletion.characterId)
-            .eq("user_id", userId);
-
-          if (error) return json(500, error.message);
-          return new Response(JSON.stringify({ ok: true }), {
-            headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
-          });
+        let storyId: string | null;
+        try { storyId = await resolveLegacyStory(authClient, userId, deletion.characterId); }
+        catch { return json(409, "Acesse esta conversa pela biblioteca de histórias."); }
+        if (!storyId && deletion.type === "message") return json(404, "Resposta não encontrada.");
+        if (storyId) {
+          const { data, error } = deletion.type === "conversation"
+            ? await authClient.rpc("clear_story_messages", { p_story_id: storyId })
+            : await authClient.rpc("delete_story_message", { p_story_id: storyId, p_message_id: deletion.messageId });
+          if (error) return json(500, "Não foi possível concluir a exclusão.");
+          if (!data) return json(409, "Exclusão não disponível. Atualize a conversa e tente novamente.");
         }
-
-        if (deletion.type === "message") {
-          const { data: deleted, error: deleteError } = await supabaseAdmin
-            .from("messages")
-            .delete()
-            .eq("id", deletion.messageId)
-            .eq("character_id", deletion.characterId)
-            .eq("user_id", userId)
-            .select("id");
-          if (deleteError) return json(500, deleteError.message);
-          if (!deleted?.length) return json(404, "Resposta não encontrada ou já excluída.");
-          return new Response(JSON.stringify({ ok: true, id: deletion.messageId }), {
-            headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
-          });
-        }
-
-        // Never infer which message to delete from its role or position.
-        // Only an explicit persisted messageId (or explicit all) is accepted.
-        return json(400, "Informe o ID exato da mensagem para excluir.");
+        return new Response(JSON.stringify({ ok: true, ...(deletion.type === "message" ? { id: deletion.messageId } : {}) }), {
+          headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+        });
       },
     },
   },

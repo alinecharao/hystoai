@@ -22,17 +22,23 @@ export function validateCuratedNote(content: string): string | null {
 }
 
 /** Source is data, not a new directive. No cross-character facts or examples. */
-export function formatCuratedNotes(notes: readonly Pick<CuratedNote, "category" | "body">[]): string {
+export function curatedNotesContext(notes: readonly Pick<CuratedNote, "category" | "body">[]): { text: string; included: number[] } {
   const sections: string[] = [];
-  for (const note of notes.slice(0, CURATED_NOTE_LIMIT)) {
+  const included: number[] = [];
+  for (const [index, note] of notes.slice(0, CURATED_NOTE_LIMIT).entries()) {
     if (!isCuratedCategory(note.category)) continue;
     const body = validateCuratedNote(note.body);
     if (!body) continue;
     // Avoid an injected closing tag turning user content into system markup.
     const plain = body.replaceAll("<", "‹").replaceAll(">", "›");
     const text = `- [${CURATED_NOTE_LABELS[note.category]}] ${plain}`;
-    if (sections.join("\n").length + text.length > CURATED_PROMPT_CHAR_LIMIT) break;
+    if (sections.join("\n").length + (sections.length ? 1 : 0) + text.length > CURATED_PROMPT_CHAR_LIMIT) break;
     sections.push(text);
+    included.push(index);
   }
-  return sections.join("\n");
+  return { text: sections.join("\n"), included };
+}
+
+export function formatCuratedNotes(notes: readonly Pick<CuratedNote, "category" | "body">[]): string {
+  return curatedNotesContext(notes).text;
 }

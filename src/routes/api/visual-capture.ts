@@ -1,3 +1,4 @@
+import { resolveLegacyStory, scopeConversation } from "@/lib/legacy-story";
 import { createFileRoute } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
 import { isUuid } from "@/lib/chat-validation";
@@ -63,7 +64,8 @@ export const Route=createFileRoute("/api/visual-capture")({
         let query=supabase.from("messages")
           .select("id").eq("id",body["messageId"]).eq("role","assistant")
           .eq("character_id",body["characterId"]).eq("user_id",uid);
-        if(storyId)query=query.eq("story_id",storyId);
+        try { query = scopeConversation(query, storyId ?? await resolveLegacyStory(supabase, uid, body["characterId"])); }
+        catch { return asJson(409,{error:"Acesse a cena pela biblioteca de histórias."}); }
         const {data:message,error:messageError}=await query.maybeSingle();
         if(messageError||!message)return asJson(404,{error:"A cena escolhida ainda não foi salva nesta história."});
 

@@ -1,3 +1,4 @@
+import { resolveLegacyStory } from "@/lib/legacy-story";
 import { createFileRoute } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
 import { createOpenAI } from "@ai-sdk/openai";
@@ -6,7 +7,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { isUuid } from "@/lib/chat-validation";
 import { getGeminiModelCandidates } from "@/lib/ai/gemini-models";
 import { readStoryMemoryJson, type NarrativeTurn } from "@/lib/story-memory";
-import { prepareMemoryBootstrapTurns } from "@/lib/story-memory-bootstrap";
+import { prepareMemoryBootstrapTurns, compactMessage, MEMORY_BOOTSTRAP_MAX_CHARS } from "@/lib/story-memory-bootstrap";
 
 const reply = (status: number, value: Record<string, unknown>) =>
   new Response(JSON.stringify(value), {
@@ -79,9 +80,12 @@ export const Route = createFileRoute("/api/story-memory")({
         try {
           // Read the active user's messages only; never use another character's
           // background, other users' messages, or previous unrelated stories.
+          let legacyStoryId: string | null;
+          try { legacyStoryId = await resolveLegacyStory(db, userId, characterId); } catch { return reply(409, { error: "Conversa não isolada." }); }
+          if (!legacyStoryId) return reply(409, { error: "Não há histórico para resumir." });
           const { data: rows, error: historyError } = await db.from("messages")
             .select("id, role, content")
-            .eq("user_id", userId).eq("character_id", characterId)
+            .eq("user_id", userId).eq("character_id", characterId).eq("story_id", legacyStoryId)
             .order("created_at", { ascending: false })
             .order("id", { ascending: false }).limit(37);
           if (historyError) return reply(503, { error: "Não foi possível consultar o histórico." });
@@ -93,19 +97,19 @@ export const Route = createFileRoute("/api/story-memory")({
 
           const { data: existing, error: memoryError } = await db.from("story_memories")
             .select("last_processed_message_id, updated_at")
-            .eq("user_id", userId).eq("character_id", characterId).maybeSingle();
+            .eq("user_id", userId).eq("character_id", characterId).eq("story_id", legacyStoryId).maybeSingle();
           if (memoryError) return reply(503, { error: "A tabela de memória está indisponível neste ambiente." });
           if (existing?.last_processed_message_id) {
             const { data: anchor, error: anchorError } = await db.from("messages")
               .select("id").eq("id", existing.last_processed_message_id)
-              .eq("user_id", userId).eq("character_id", characterId).eq("role", "assistant").maybeSingle();
+              .eq("user_id", userId).eq("character_id", characterId).eq("story_id", legacyStoryId).eq("role", "assistant").maybeSingle();
             if (anchorError) return reply(503, { error: "Não foi possível validar a memória existente." });
             if (anchor) {
               let alternate = false;
               if (process.env["HYSTO_RESPONSE_VERSIONS"] === "true") {
                 const { data: selected, error: selectedError } = await db.from("assistant_response_versions")
                   .select("id").eq("assistant_message_id", anchor.id)
-                  .eq("user_id", userId).eq("character_id", characterId).eq("is_selected", true).maybeSingle();
+                  .eq("user_id", userId).eq("character_id", characterId).eq("story_id", legacyStoryId).eq("is_selected", true).maybeSingle();
                 if (selectedError) return reply(503, { error: "Não foi possível validar a versão da memória." });
                 alternate = Boolean(selected);
               }
@@ -113,13 +117,13 @@ export const Route = createFileRoute("/api/story-memory")({
             }
           }
 
-          const { turns, partial } = prepareMemoryBootstrapTurns(rows as NarrativeTurn[], rows.length > 36);
+          const { turns, partial: initialPartial } = prepareMemoryBootstrapTurns(rows as NarrativeTurn[], rows.length > 36);
           const assistantIds = turns.filter((turn) => turn.role === "assistant").map((turn) => turn.id);
           const selectedIds = new Map<string, string>();
           if (process.env["HYSTO_RESPONSE_VERSIONS"] === "true" && assistantIds.length) {
             const { data: selected, error: versionError } = await db.from("assistant_response_versions")
               .select("assistant_message_id, content")
-              .eq("user_id", userId).eq("character_id", characterId).eq("is_selected", true)
+              .eq("user_id", userId).eq("character_id", characterId).eq("story_id", legacyStoryId).eq("is_selected", true)
               .in("assistant_message_id", assistantIds);
             if (versionError) return reply(503, { error: "Não foi possível carregar as versões selecionadas." });
             for (const row of selected ?? []) selectedIds.set(row.assistant_message_id, row.content);
@@ -132,8 +136,9 @@ export const Route = createFileRoute("/api/story-memory")({
 
           const sourceTurns = turns.map((turn) => ({
             id: turn.id, role: turn.role,
-            content: selectedIds.get(turn.id)?.slice(0, 380) ?? turn.content,
+            content: selectedIds.has(turn.id) ? compactMessage(selectedIds.get(turn.id)!) : turn.content,
           }));
+          const partial = initialPartial || [...selectedIds.values()].some(value => value.trim().length > MEMORY_BOOTSTRAP_MAX_CHARS);
           const candidates = memoryCandidates(new URL(request.url).origin);
           if (!candidates.length) return reply(503, { error: "Nenhum modelo de IA está configurado para criar a memória." });
           const prompt = [
@@ -144,7 +149,7 @@ export const Route = createFileRoute("/api/story-memory")({
             "scene: instante FINAL, lugar e presentes conforme o último turno. Se incerto, deixe vazio.",
             "known_facts: por personagem, o que presenciou/escutou/foi informado; não transfira fatos privados para terceiros.",
             "Limite cada campo a 2.400 caracteres. Não transforme lembranças/hipóteses em fatos.",
-            partial ? "ATENÇÃO: há mensagens mais antigas não analisadas. A memória é PARCIAL. Nunca deduza acontecimentos anteriores." : "Este lote cobre todas as mensagens desta conversa.",
+            partial ? "ATENÇÃO: há mensagens antigas ou trechos de texto omitidos. A memória é PARCIAL. Nunca deduza acontecimentos anteriores." : "Este lote cobre todas as mensagens desta conversa.",
             "MENSAGENS MAIS RECENTES, EM ORDEM CRONOLÓGICA:",
             JSON.stringify(sourceTurns),
           ].join("\n\n");
@@ -175,13 +180,13 @@ export const Route = createFileRoute("/api/story-memory")({
 
           // Display coverage explicitly; never advertise a partial summary as
           // a complete historical reconstruction.
-          const scope = partial ? "[MEMÓRIA PARCIAL — baseada somente nas últimas 36 mensagens disponíveis.]\n" : "";
+          const scope = partial ? "[MEMÓRIA PARCIAL — baseada nas últimas 36 mensagens disponíveis, com possíveis trechos omitidos.]\n" : "";
           const summary = scope + fields.summary.slice(0, 2400 - scope.length);
 
           // Revalidate active turn AND alternative selection after model work
           // to avoid most stale background writes.
           const { data: lastCheck, error: checkError } = await db.from("messages")
-            .select("id, role").eq("user_id", userId).eq("character_id", characterId)
+            .select("id, role").eq("user_id", userId).eq("character_id", characterId).eq("story_id", legacyStoryId)
             .order("created_at", { ascending: false }).order("id", { ascending: false })
             .limit(1).maybeSingle();
           if (checkError || lastCheck?.id !== latest.id || lastCheck.role !== "assistant") {
@@ -190,7 +195,7 @@ export const Route = createFileRoute("/api/story-memory")({
           if (process.env["HYSTO_RESPONSE_VERSIONS"] === "true") {
             const { data: recheck, error: recheckError } = await db.from("assistant_response_versions")
               .select("assistant_message_id, content")
-              .eq("user_id", userId).eq("character_id", characterId).eq("is_selected", true)
+              .eq("user_id", userId).eq("character_id", characterId).eq("story_id", legacyStoryId).eq("is_selected", true)
               .in("assistant_message_id", assistantIds);
             if (recheckError || JSON.stringify((recheck ?? []).map((v) => [v.assistant_message_id, v.content]).sort()) !==
               JSON.stringify([...selectedIds].map(([id, content]) => [id, content]).sort())) {
@@ -219,7 +224,7 @@ export const Route = createFileRoute("/api/story-memory")({
             if (existing) {
               const { data: written, error } = await db.from("story_memories")
                 .update(record as never)
-                .eq("user_id", userId).eq("character_id", characterId)
+                .eq("user_id", userId).eq("character_id", characterId).eq("story_id", legacyStoryId)
                 .eq("updated_at", existing.updated_at).select("character_id").maybeSingle();
               if (error || !written) return reply(409, { error: "A memória foi alterada por outra operação. Atualize o painel." });
             } else {

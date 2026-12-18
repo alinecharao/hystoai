@@ -26,7 +26,7 @@ const text = "Uma fala fictícia";
 const turn = { id: messageId, role: "user", content: text, reply_to_message_id: null };
 const reply = { id: replyId, role: "assistant", content: "Uma resposta fictícia", reply_to_message_id: messageId };
 
-function mockDatabase(history: object[] = [], storyCharacter = characterId, archived = false) {
+function mockDatabase(history: object[] = [], storyCharacter = characterId, archived = false, legacy = true) {
   const reads: { table: string; filters: Record<string, unknown>; selection: string }[] = [];
   const calls: { name: string; args: Record<string, unknown> }[] = [];
   const database = {
@@ -49,7 +49,7 @@ function mockDatabase(history: object[] = [], storyCharacter = characterId, arch
         then(resolve: (value: unknown) => unknown) {
           reads.push({ table, filters: { ...filters }, selection });
           const rows = table === "stories"
-            ? [{ id: storyId, character_id: storyCharacter, archived_at: archived ? "2026-01-01" : null }]
+            ? [{ id: storyId, character_id: storyCharacter, is_legacy: legacy, archived_at: archived ? "2026-01-01" : null }]
             : table === "characters"
               ? [{ id: characterId, name: "Flora", opening_scene: "Abertura fictícia", background: "Cenário fictício" }]
               : table === "messages"
@@ -97,6 +97,13 @@ describe("Shared chat handlers preserve the two access modes", () => {
     expect(await createChatHandlers("story").GET().then((r) => r.json())).toEqual({ responseVersions: false, recovery: false });
   });
 
+  it("blocks independent stories on the legacy endpoint", async () => {
+    vi.stubEnv("HYSTO_MULTI_STORIES", "false");
+    const { calls } = mockDatabase([], characterId, false, false);
+    expect((await post("legacy")).status).toBe(409);
+    expect(calls).toEqual([]);
+  });
+
   it("checks story identity and archived state before appending", async () => {
     vi.stubEnv("HYSTO_MULTI_STORIES", "true");
     expect((await post("story", { storyId: "" })).status).toBe(400);
@@ -116,13 +123,15 @@ describe("Shared chat handlers preserve the two access modes", () => {
       expect((await post(mode, {}, false)).status).toBe(401);
       expect((await post(mode)).status).toBe(200);
       const history = reads.find((r) => r.table === "messages" && r.selection === "id, role, content, reply_to_message_id");
-      expect(history?.filters).toEqual({ character_id: characterId, user_id: userId, ...(multi ? { story_id: storyId } : {}) });
+      expect(history?.filters).toEqual({ character_id: characterId, user_id: userId, story_id: storyId });
       const memory = reads.find((r) => r.table === (multi ? "story_memory_checkpoints" : "story_memories"));
-      expect(memory?.filters).toEqual({ character_id: characterId, user_id: userId, ...(multi ? { story_id: storyId } : {}) });
+      expect(memory?.filters).toEqual({ character_id: characterId, user_id: userId, story_id: storyId });
       expect(calls.map((call) => call.name)).toEqual(multi
         ? ["append_story_user_message", "claim_story_generation"]
         : ["append_chat_user_message", "claim_chat_generation"]);
       expect(calls[0]?.args).toMatchObject(multi ? { p_story_id: storyId } : { p_character_id: characterId });
+      await (state.stream as { onAbort: () => Promise<void> }).onAbort();
+      expect(calls.at(-1)?.name).toBe("release_chat_generation");
       const prompt = (state.stream as { system: string }).system;
       expect(prompt).toContain(multi ? "CONTINUAÇÃO, NÃO REESCRITA:" : "CONTINUAÇÃO FIEL:");
       expect(prompt).not.toContain(multi ? "CONTINUAÇÃO FIEL:" : "CONTINUAÇÃO, NÃO REESCRITA:");
@@ -136,6 +145,7 @@ describe("Shared chat handlers preserve the two access modes", () => {
       const alternative = mockDatabase([reply, turn]);
       expect((await post(mode, { regenerateMessageId: replyId })).status).toBe(200);
       expect(alternative.calls.map((call) => call.name)).toEqual([multi ? "claim_story_regeneration" : "claim_assistant_regeneration"]);
+      expect((state.stream as { messages: { content: string }[] }).messages[0]?.content).toBe("Abertura fictícia");
     });
   }
 });

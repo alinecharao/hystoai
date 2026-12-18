@@ -11,7 +11,7 @@ export const Route = createFileRoute("/_authenticated/chat/$id")({
       throw redirect({ to: "/library/$characterId", params: {characterId:params.id} });
     await Promise.all([
       context.queryClient.ensureQueryData(characterQuery(params.id)),
-      context.queryClient.fetchQuery(messagesQuery(params.id)),
+      context.queryClient.fetchQuery(messagesQuery(params.id, context.user.id)),
     ]);
   },
   component: ChatPage,
@@ -20,7 +20,7 @@ export const Route = createFileRoute("/_authenticated/chat/$id")({
 function ChatPage() {
   const { id } = Route.useParams();
   const { data: character } = useSuspenseQuery(characterQuery(id));
-  const { data: stored } = useSuspenseQuery(messagesQuery(id));
   const { user } = Route.useRouteContext();
+  const { data: stored } = useSuspenseQuery(messagesQuery(id, user.id));
   return <ChatWindow key={id} character={character} stored={stored} user={user} />;
 }

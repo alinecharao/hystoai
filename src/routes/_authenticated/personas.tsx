@@ -59,7 +59,7 @@ function PersonasPage() {
     setPhotoPreview(null);
     setGender(persona?.gender ?? "");
     setAge(persona?.age?.toString() ?? "");
-    setRoleDescription(persona?.role_description ?? persona?.description ?? "");
+    setRoleDescription(persona?.role_description?.trim() || persona?.description || "");
     setLikes(persona?.likes ?? "");
     setDislikes(persona?.dislikes ?? "");
     setBoundaries(persona?.boundaries ?? "");

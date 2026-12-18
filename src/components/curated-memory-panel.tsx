@@ -1,3 +1,4 @@
+import { resolveLegacyStory, scopeConversation } from "@/lib/legacy-story";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookMarked, Pencil, Plus, Trash2 } from "lucide-react";
@@ -7,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
 import {
   CURATED_NOTE_CATEGORIES, CURATED_NOTE_LABELS, CURATED_NOTE_LENGTH,
-  CURATED_NOTE_LIMIT, validateCuratedNote, type CuratedCategory, type CuratedNote,
+  CURATED_NOTE_LIMIT, CURATED_PROMPT_CHAR_LIMIT, curatedNotesContext, validateCuratedNote, type CuratedCategory, type CuratedNote,
 } from "@/lib/curated-story-memory";
 
 export type MemoryMessageSelection = { id: string; text: string } | null;
@@ -38,7 +39,7 @@ export function CuratedMemoryPanel({
     queryFn: async () => {
       let query = supabase.from("messages")
         .select("id").eq("user_id",userId).eq("character_id",characterId);
-      if(storyId)query=query.eq("story_id",storyId);
+      query = scopeConversation(query, storyId ?? await resolveLegacyStory(supabase, userId, characterId));
       const {data,error}=await query
         .order("created_at",{ascending:true}).order("id",{ascending:true})
         .limit(1).maybeSingle();
@@ -56,7 +57,7 @@ export function CuratedMemoryPanel({
       let query=supabase.from("story_memory_notes")
         .select("id, category, body, source_message_id, created_at")
         .eq("user_id",userId).eq("character_id",characterId).eq("anchor_message_id",anchor);
-      if(storyId)query=query.eq("story_id",storyId);
+      query = scopeConversation(query, storyId ?? await resolveLegacyStory(supabase, userId, characterId));
       const {data,error}=await query.order("created_at",{ascending:true})
         .order("id",{ascending:true}).limit(CURATED_NOTE_LIMIT+1);
       if (error) throw error;
@@ -112,7 +113,7 @@ export function CuratedMemoryPanel({
           .update({ category, body: content, updated_at: now })
           .eq("id", noteId).eq("user_id", userId)
           .eq("character_id", characterId).eq("anchor_message_id", anchor);
-        if (storyId) query = query.eq("story_id", storyId);
+        query = scopeConversation(query, storyId ?? await resolveLegacyStory(supabase, userId, characterId));
         const { data, error } = await query.select("id").maybeSingle();
         if (error) throw error;
         if (!data) throw new Error("Esta anotação não está mais disponível. Recarregue a ficha.");
@@ -145,7 +146,7 @@ export function CuratedMemoryPanel({
       let query = supabase.from("story_memory_notes").delete()
         .eq("id", note.id).eq("user_id", userId)
         .eq("character_id", characterId).eq("anchor_message_id", anchor);
-      if (storyId) query = query.eq("story_id", storyId);
+      query = scopeConversation(query, storyId ?? await resolveLegacyStory(supabase, userId, characterId));
       const { error } = await query;
       if (error) throw error;
       if (noteId === note.id) reset();
@@ -157,13 +158,14 @@ export function CuratedMemoryPanel({
     }
   };
 
+  const context = curatedNotesContext(notes);
   return (
     <section className="space-y-3 rounded-xl border border-primary/30 bg-card/40 p-3">
       <div className="flex items-start justify-between gap-2">
         <div>
           <h3 className="flex items-center gap-2 text-sm font-semibold"><BookMarked className="size-4" /> Memórias escolhidas por você</h3>
           <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-            Só o que você salvar aqui entra como memória manual. Não consome créditos de IA.
+            As notas salvas são usadas na ordem de criação, até o limite de contexto. Não consome créditos adicionais de IA.
           </p>
         </div>
         <Button variant="outline" size="sm" disabled={saving || !anchor || notes.length >= CURATED_NOTE_LIMIT}
@@ -184,12 +186,14 @@ export function CuratedMemoryPanel({
       {anchor && !notesError && !notesPending && notes.length === 0 && (
         <p className="text-xs text-muted-foreground">Nenhum fato selecionado. Você controla o que merece ser lembrado.</p>
       )}
-      {!notesError && notes.map((note) => (
+      {notes.length > 0 && <p className="text-xs text-muted-foreground">{context.text.length}/{CURATED_PROMPT_CHAR_LIMIT} caracteres no contexto. {context.included.length}/{notes.length} notas incluídas.</p>}
+      {!notesError && notes.map((note, index) => (
         <div key={note.id} className="rounded-lg border border-border/50 bg-background/40 p-2.5">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0 flex-1">
               <p className="text-[11px] font-semibold text-muted-foreground">{CURATED_NOTE_LABELS[note.category]}</p>
               <p className="mt-1 whitespace-pre-wrap break-words text-sm">{note.body}</p>
+              {!context.included.includes(index) && <p className="mt-1 text-xs text-destructive">Fora do contexto atual. Reduza as notas anteriores para incluí-la.</p>}
             </div>
             <div className="flex shrink-0 gap-1">
               <Button aria-label="Editar fato" title="Editar fato" variant="ghost" size="icon" className="size-7"

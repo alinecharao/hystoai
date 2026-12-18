@@ -12,7 +12,7 @@ import { buildSupportingCastPolicy, parseSupportingCastMode } from "@/lib/suppor
 import { buildThoughtPlacementPolicy } from "@/lib/thought-placement";
 import { buildCompactNarrativeSystem, selectGroqNarrativeMessages } from "@/lib/ai/narrative-context";
 
-import { scopeStory } from "@/lib/chat-story-scope";
+import { resolveLegacyStory, scopeConversation } from "@/lib/legacy-story";
 
 export type ChatMode = "legacy" | "story";
 
@@ -235,9 +235,7 @@ export function createChatHandlers(mode: ChatMode) {
         responseVersions: (mode === "legacy" || process.env["HYSTO_MULTI_STORIES"] === "true") &&
           process.env["HYSTO_RESPONSE_VERSIONS"] === "true" &&
           process.env["HYSTO_ATOMIC_APPEND"] === "true",
-        recovery: (mode === "legacy" || process.env["HYSTO_MULTI_STORIES"] === "true") &&
-          process.env["HYSTO_ENABLE_CHAT_RECOVERY"] === "true" &&
-          process.env["HYSTO_ATOMIC_APPEND"] === "true",
+        recovery: mode === "legacy" ? process.env["HYSTO_MULTI_STORIES"] !== "true" : process.env["HYSTO_MULTI_STORIES"] === "true",
       }), {
         headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
       }),
@@ -294,6 +292,9 @@ export function createChatHandlers(mode: ChatMode) {
           if(!story||story.character_id!==body.characterId||story.archived_at)
             return json(404,"História independente não encontrada.");
         }
+        let readStoryId: string | null;
+        try { readStoryId = storyId ?? await resolveLegacyStory(supabase, userId, body.characterId); }
+        catch { return json(409, "Não foi possível acessar esta conversa isoladamente. Consulte a biblioteca de histórias."); }
         // Use the client UUID as the primary key too: the existing PK enforces
         // idempotency even before an optional unique client_message_id index.
         const clientMessageId = body.clientMessageId;
@@ -329,9 +330,9 @@ export function createChatHandlers(mode: ChatMode) {
           .maybeSingle();
         if (!character) return json(404, "Personagem não encontrado.");
 
-        const { data: history, error: histErr } = await scopeStory(supabase
+        const { data: history, error: histErr } = await scopeConversation(supabase
           .from("messages")
-          .select("id, role, content, reply_to_message_id"), storyId)
+          .select("id, role, content, reply_to_message_id"), readStoryId)
           .eq("character_id", character.id)
           .eq("user_id", userId)
           .order("created_at", { ascending: false })
@@ -354,12 +355,8 @@ export function createChatHandlers(mode: ChatMode) {
           }
           regenerationParentId = parent.id;
         }
-        // Fail closed until the Lovable Cloud migration is confirmed and
-        // HYSTO_ENABLE_CHAT_RECOVERY is explicitly enabled server-side.
-        // Never rely on a client-side switch for this permission.
-        if (body.retryMessageId && (process.env["HYSTO_ENABLE_CHAT_RECOVERY"] !== "true" || process.env["HYSTO_ATOMIC_APPEND"] !== "true")) {
-          return json(409, "Recuperação ainda não habilitada neste ambiente.");
-        }
+        // Recovery never appends a new turn. The owner-scoped claim RPC
+        // independently verifies that the pending message is still recoverable.
         const retrying = Boolean(body.retryMessageId);
         if (retrying) {
           // Only the last persisted user turn may be recovered. Any assistant
@@ -379,9 +376,9 @@ export function createChatHandlers(mode: ChatMode) {
         // O campo de fundo original e as mensagens permanecem inalterados.
         let storyMemory: StoryMemorySnapshot | null = null;
         try {
-          const { data, error } = await scopeStory(supabase
+          const { data, error } = await scopeConversation(supabase
             .from(storyId ? "story_memory_checkpoints" : "story_memories")
-            .select("summary, scene, known_facts, last_processed_message_id"), storyId)
+            .select("summary, scene, known_facts, last_processed_message_id"), readStoryId)
             .eq("user_id", userId)
             .eq("character_id", character.id)
             .maybeSingle();
@@ -417,9 +414,9 @@ export function createChatHandlers(mode: ChatMode) {
         if (process.env["HYSTO_RESPONSE_VERSIONS"] === "true") {
           const ids = (history ?? []).filter((item) => item.role === "assistant").map((item) => item.id);
           if (ids.length) {
-            const { data: activeVersions, error: versionsError } = await scopeStory(supabase
+            const { data: activeVersions, error: versionsError } = await scopeConversation(supabase
               .from("assistant_response_versions")
-              .select("assistant_message_id, content"), storyId)
+              .select("assistant_message_id, content"), readStoryId)
               .eq("user_id", userId)
               .eq("character_id", character.id)
               .eq("is_selected", true)
@@ -448,9 +445,9 @@ export function createChatHandlers(mode: ChatMode) {
           (regenerating && checkpointId === body.regenerateMessageId)
         ));
         if (checkpointId && markerIndex < 0) {
-          const { data: anchor, error: anchorError } = await scopeStory(supabase
+          const { data: anchor, error: anchorError } = await scopeConversation(supabase
             .from("messages")
-            .select("id, role"), storyId)
+            .select("id, role"), readStoryId)
             .eq("id", checkpointId)
             .eq("character_id", character.id)
             .eq("user_id", userId)
@@ -460,9 +457,9 @@ export function createChatHandlers(mode: ChatMode) {
           } else if (anchor?.role === "assistant") {
             checkpointExists = true;
             if (process.env["HYSTO_RESPONSE_VERSIONS"] === "true") {
-              const { data: selectedAnchor, error: selectedAnchorError } = await scopeStory(supabase
+              const { data: selectedAnchor, error: selectedAnchorError } = await scopeConversation(supabase
                 .from("assistant_response_versions")
-                .select("id"), storyId)
+                .select("id"), readStoryId)
                 .eq("assistant_message_id", checkpointId)
                 .eq("character_id", character.id)
                 .eq("user_id", userId)
@@ -488,15 +485,15 @@ export function createChatHandlers(mode: ChatMode) {
         // summaries. Only the current conversation's first-message anchor
         // is valid, so a cleared and restarted story cannot inherit old facts.
         let curatedMemoryPrompt = "";
-        const { data: firstMessage, error: firstMessageError } = await scopeStory(supabase.from("messages")
-          .select("id"), storyId).eq("user_id", userId).eq("character_id", character.id)
+        const { data: firstMessage, error: firstMessageError } = await scopeConversation(supabase.from("messages")
+          .select("id"), readStoryId).eq("user_id", userId).eq("character_id", character.id)
           .order("created_at", { ascending: true }).order("id", { ascending: true })
           .limit(1).maybeSingle();
         if (firstMessageError) {
           console.warn("curated_memory_anchor_read_failed", { code: firstMessageError.code });
         } else if (firstMessage?.id) {
-          const { data: curated, error: curatedError } = await scopeStory(supabase.from("story_memory_notes")
-            .select("category, body"), storyId)
+          const { data: curated, error: curatedError } = await scopeConversation(supabase.from("story_memory_notes")
+            .select("category, body"), readStoryId)
             .eq("user_id", userId).eq("character_id", character.id)
             .eq("anchor_message_id", firstMessage.id)
             .order("created_at", { ascending: true }).order("id", { ascending: true })
@@ -585,24 +582,26 @@ export function createChatHandlers(mode: ChatMode) {
           .join("\n\n");
 
         const WINDOW = 32;
-        const recent = full.slice(-WINDOW);
-        const trimmed = full.length > WINDOW;
+        const prior = full.filter((m) => !(retrying && m.id === body.retryMessageId) &&
+          !(regenerating && m.id === regenerationParentId));
+        const startsStory = prior.length === 0;
+        const recent = prior.slice(-WINDOW);
+        const trimmed = prior.length > WINDOW;
 
         const contextNote = trimmed
-          ? `CONTEXTO REDUZIDO: ${full.length - recent.length} mensagens anteriores não foram reenviadas para economizar contexto. Preserve a continuidade usando apenas o cânone permanente, a memória validada desta conversa e as mensagens recentes. Não retorne à cena de abertura.`
+          ? `CONTEXTO REDUZIDO: ${prior.length - recent.length} mensagens anteriores não foram reenviadas para economizar contexto. Preserve a continuidade usando apenas o cânone permanente, a memória validada desta conversa e as mensagens recentes. Não retorne à cena de abertura.`
           : "";
 
-        const isolationRule = full.length === 0
+        const isolationRule = startsStory
           ? "INÍCIO DE NOVA CONVERSA: esta história ainda não possui mensagens anteriores. Não atribua à protagonista nem ao personagem experiências, nomes, relações, falas, lembranças ou acontecimentos de outras conversas. Comece exclusivamente pela cena de abertura deste personagem e pelo texto enviado agora."
           : "ISOLAMENTO DE CONVERSA: apenas mensagens desta conversa, a memória validada para este personagem e seu cânone são fontes narrativas. Nunca complete lacunas com personagens, eventos, nomes ou relações de outras histórias. Não interprete exemplos de estilo nem a cena de abertura como acontecimentos recentes.";
         const effectiveSystem = [system, isolationRule, contextNote, buildCharacterKnowledgePolicy(body.knowledgeMode), buildSupportingCastPolicy(body.supportingCastMode), buildThoughtPlacementPolicy(body.thoughts === true)].filter(Boolean).join("\n\n");
 
         const messages: ModelMessage[] = [
-          ...(full.length === 0 && character.opening_scene
+          ...(startsStory && character.opening_scene
             ? [{ role: "assistant" as const, content: character.opening_scene }]
             : []),
-          ...recent.filter((m) => !(retrying && m.id === body.retryMessageId) &&
-            !(regenerating && m.id === regenerationParentId)).map((m) => ({
+          ...recent.map((m) => ({
             role: m.role as "user" | "assistant",
             content:
               m.role === "user"
@@ -845,7 +844,7 @@ export function createChatHandlers(mode: ChatMode) {
 
               // Do not expose raw provider moderation diagnostics as dialogue.
               const providerErrorText = await response.clone().text().catch(() => "");
-              const moderationFlag = /user safety:\\s*unsafe|response safety:\\s*unsafe|safety categories:|\\bcontent[_ -]?filter\\b|\\bsafety[_ -]?block\\b|\\bmoderation\\b/i.test(providerErrorText);
+              const moderationFlag = /user safety:\s*unsafe|response safety:\s*unsafe|safety categories:|\bcontent[_ -]?filter\b|\bsafety[_ -]?block\b|\bmoderation\b/i.test(providerErrorText);
               console.warn(storyId ? "hysto_story_chat_provider_rejected" : "hysto_chat_provider_rejected", {
                 provider: provider.id,
                 model,
@@ -950,9 +949,9 @@ export function createChatHandlers(mode: ChatMode) {
             // Memory generation is asynchronous. A newer assistant turn may have
             // completed while this summary was being generated. Never let an
             // older summary overwrite the continuity of a newer scene.
-            const { data: latestAssistant, error: latestAssistantError } = await scopeStory(supabase
+            const { data: latestAssistant, error: latestAssistantError } = await scopeConversation(supabase
               .from("messages")
-              .select("id"), storyId)
+              .select("id"), readStoryId)
               .eq("user_id", userId)
               .eq("character_id", character.id)
               .eq("role", "assistant")
@@ -1087,6 +1086,10 @@ export function createChatHandlers(mode: ChatMode) {
             console.warn("chat_recovery_release_exception", releaseError);
           }
         };
+        if (request.signal.aborted) {
+          await releaseRecoveryClaim();
+          return json(409, "Geração cancelada. Sua mensagem foi preservada.");
+        }
         let result: ReturnType<typeof streamText>;
         try {
           result = streamText({
@@ -1097,10 +1100,11 @@ export function createChatHandlers(mode: ChatMode) {
             maxOutputTokens: 1800,
             temperature: 0.55,
             maxRetries: 0,
+            onAbort: async () => { await releaseRecoveryClaim(); },
             onFinish: async ({ text: reply, finishReason }) => {
               try {
                 const cleanedReply = removeGenerationLoops(reply);
-                if (!cleanedReply || savedAssistant) {
+                if (request.signal.aborted || !cleanedReply || savedAssistant) {
                   return;
                 }
                 if (regenerating) {
@@ -1122,9 +1126,11 @@ export function createChatHandlers(mode: ChatMode) {
                 if (!savedStoryId) {
                   const { data: sourceMessage, error: sourceMessageError } = await supabase
                     .from("messages").select("story_id")
-                    .eq("id", generationUserMessageId).eq("user_id", userId).single();
+                    .eq("id", generationUserMessageId).eq("user_id", userId).eq("character_id", character.id).single();
                   if (sourceMessageError) throw sourceMessageError;
                   savedStoryId = sourceMessage.story_id;
+                  if (readStoryId && readStoryId !== savedStoryId) throw new Error("História da mensagem mudou.");
+                  readStoryId = savedStoryId;
                 }
                 const saveQuery = supabase.from("messages").insert({
                   character_id: character.id,

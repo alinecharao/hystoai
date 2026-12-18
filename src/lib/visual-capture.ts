@@ -1,3 +1,5 @@
+import { visibleNarrativeText } from "@/lib/narrative-segments";
+
 /**
  * Visual capture is opt-in and never calls a model when merely suggesting.
  * Suggestions are heuristic and deliberately modest, not statements of fact.
@@ -9,8 +11,7 @@ export type VisualAspectRatio = "1:1" | "16:9" | "9:16";
 export type VisualAnchor = { id: string; text: string; role: "assistant" | "user" };
 
 export function buildVisualPrompt(characterName: string, scene: string, type: VisualType): string {
-  const compact = scene
-    .replace(/\[pensamento\][\s\S]*?\[\/pensamento\]/gi, " ")
+  const compact = visibleNarrativeText(scene)
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, 1300);
@@ -35,7 +36,7 @@ const VISUAL_SIGNALS = [
 
 /** True only for a fairly visual scene, not for every assistant response. */
 export function isVisualMoment(text: string): boolean {
-  const clean = text.replace(/\[pensamento\][\s\S]*?\[\/pensamento\]/gi, "").trim();
+  const clean = visibleNarrativeText(text).trim();
   if (clean.length < 135 || clean.length > 6500) return false;
   let signals = 0;
   for (const re of VISUAL_SIGNALS) {
