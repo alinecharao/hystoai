@@ -1,9 +1,10 @@
+import { assistantTurnOrdinals, EMPTY_OVERVIEW, indexVersionOverview, samePersistedRows, summarizeVersionRows, type VersionOverview } from "@/lib/chat-performance";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type UIMessage } from "ai";
 import { Brain, ChevronLeft, ChevronRight, RotateCcw, Trash2, X, BookOpen, Settings2, ImageIcon, Film } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Conversation, ConversationContent, ConversationScrollButton } from "@/components/ai-elements/conversation";
 import { Message, MessageContent, MessageResponse } from "@/components/ai-elements/message";
 import { PromptInput, PromptInputSubmit, PromptInputTextarea } from "@/components/ai-elements/prompt-input";
@@ -64,7 +65,6 @@ function Avatar({ character, className }: { character: Character; className: str
 }
 
 type Persona = { id: string; name: string; description: string; role_description?: string; is_default?: boolean };
-type AssistantVersion = { id: string; assistant_message_id: string; content: string; is_selected: boolean; created_at: string };
 
 export function ChatWindow({ character, story, stored, user }: {
   character: Character;
@@ -91,25 +91,38 @@ export function ChatWindow({ character, story, stored, user }: {
   });
   const responseVersionsEnabled = chatFeatureFlags?.responseVersions ?? false;
   const recoveryEnabled = chatFeatureFlags?.recovery ?? false;
-  const { data: responseVersions = [] } = useQuery({
-    queryKey: versionsKey,
-    enabled: stored.some(item => item.role === "assistant"),
-    queryFn: async (): Promise<AssistantVersion[]> => {
-      // Read only alternatives for messages in the current chat window.
-      // Avoid transferring every long-form reply of an old story on mobile.
-      const assistantIds = stored.filter((item) => item.role === "assistant").map((item) => item.id);
-      if (!assistantIds.length) return [];
-      const { data, error } = await scopeConversation(supabase.from("assistant_response_versions")
-        .select("id, assistant_message_id, content, is_selected, created_at"), storyId ?? await resolveLegacyStory(supabase, user.id, character.id))
-        .eq("character_id", character.id)
-        .eq("user_id", user.id)
-        .in("assistant_message_id", assistantIds)
-        .order("created_at", { ascending: true })
-        .order("id", { ascending: true });
-      if (error) throw error;
-      return data ?? [];
+  const assistantIds=useMemo(()=>stored.filter(item=>item.role==="assistant").map(item=>item.id),[stored]);
+  const latestAssistantId=stored.at(-1)?.role==="assistant"?stored.at(-1)!.id:null;
+  const { data: responseVersions = EMPTY_OVERVIEW, isError:versionsLoadError, refetch:refreshVersions } = useQuery({
+    queryKey: [...versionsKey,assistantIds,latestAssistantId],
+    enabled: assistantIds.length>0,
+    staleTime:30_000,
+    queryFn: async ({signal}): Promise<VersionOverview[]> => {
+      const id=storyId ?? await resolveLegacyStory(supabase,user.id,character.id);
+      if(!id)return [];
+      const {data,error}=await supabase.rpc("chat_version_overview",{
+        p_story_id:id,p_assistant_ids:assistantIds,p_latest_id:latestAssistantId,
+      }).abortSignal(signal);
+      if(error?.code==="PGRST202" || error?.code==="42883"){
+        const rows:{id:string;assistant_message_id:string;content:string;is_selected:boolean}[]=[];
+        for(let start=0;;start+=200){
+          const {data:fallback,error:readError}=await supabase.from("assistant_response_versions")
+            .select("id,assistant_message_id,content,is_selected")
+            .eq("story_id",id).eq("user_id",user.id).eq("character_id",character.id)
+            .in("assistant_message_id",assistantIds).order("created_at").order("id")
+            .range(start,start+199).abortSignal(signal);
+          if(readError)throw readError;
+          rows.push(...(fallback??[]));
+          if(!fallback||fallback.length<200)break;
+        }
+        return summarizeVersionRows(rows,latestAssistantId);
+      }
+      if(error)throw error;
+      return data??[];
     },
   });
+  const versionsByMessage=useMemo(()=>indexVersionOverview(responseVersions),[responseVersions]);
+  const persistedById=useMemo(()=>new Map(stored.map(row=>[row.id,row])),[stored]);
   const [versionViewerMessageId, setVersionViewerMessageId] = useState<string | null>(null);
   // Always fetch the original and its alternatives by persisted message ID.
   // Historical responses may be older than the 100-message chat window.
@@ -430,6 +443,7 @@ export function ChatWindow({ character, story, stored, user }: {
     id: conversationId,
     messages: initial,
     transport,
+    throttle:50,
     onFinish: () => {
       const fromAlternative = regenerateIdRef.current !== null;
       regenerateIdRef.current = null;
@@ -478,14 +492,13 @@ export function ChatWindow({ character, story, stored, user }: {
 
   // useChat only consumes initial messages on mount. Refresh its local state
   // when the persisted history changes, but never during an active generation.
-  const storedVersion = stored.map((message) => message.id + ":" + message.content).join("|");
-  const syncedStoredVersion = useRef(storedVersion);
+  const syncedStoredRows=useRef(stored);
   useEffect(() => {
     if (status === "submitted" || status === "streaming") return;
-    if (syncedStoredVersion.current === storedVersion) return;
-    syncedStoredVersion.current = storedVersion;
+    if (samePersistedRows(syncedStoredRows.current,stored)) return;
+    syncedStoredRows.current=stored;
     setMessages(initial);
-  }, [storedVersion, initial, setMessages, status]);
+  }, [stored, initial, setMessages, status]);
 
   useEffect(() => {
     if (error) setErrorHidden(false);
@@ -581,6 +594,7 @@ export function ChatWindow({ character, story, stored, user }: {
   }, [error]);
   const visibleMessageStart = Math.max(0, messages.length - visibleCount);
   const visibleMessages = messages.slice(visibleMessageStart);
+  const assistantOrdinals=useMemo(()=>assistantTurnOrdinals(messages),[messages]);
 
   async function exportChat(format: "txt" | "json") {
     if (exporting || busy || versionChanging || deletingMessages || sendingLock.current) return;
@@ -937,6 +951,7 @@ export function ChatWindow({ character, story, stored, user }: {
                 </Button>
               </div>
             )}
+            {versionsLoadError && <div role="alert" className="rounded-xl border p-3 text-sm">Não foi possível consultar as versões selecionadas. As respostas originais podem estar visíveis. <Button variant="outline" size="sm" onClick={()=>void refreshVersions()}>Tentar novamente</Button></div>}
             {visibleMessageStart > 0 && (
               <div className="py-2 text-center">
                 <Button type="button" variant="outline" size="sm" onClick={() => setVisibleCount((count) => count + 15)}>
@@ -948,10 +963,12 @@ export function ChatWindow({ character, story, stored, user }: {
               const index = visibleMessageStart + visibleIndex;
               const isLatestMessage = index === messages.length - 1;
               const canManageAssistant = message.role === "assistant";
-              const versions = responseVersions.filter((item) => item.assistant_message_id === message.id);
-              const selectedVersion = versions.find((item) => item.is_selected);
-              const shownText = selectedVersion?.content ?? messageText(message);
-              const selectedIndex = selectedVersion ? versions.findIndex((item) => item.id === selectedVersion.id) + 1 : 0;
+              const overview=versionsByMessage.get(message.id);
+              const versions=overview?.version_ids??[];
+              const versionCount=overview?.version_count??0;
+              const shownText=overview?.selected_content??messageText(message);
+              const selectedIndex=overview?.selected_id?versions.indexOf(overview.selected_id)+1:0;
+              const savedMessage=persistedById.get(message.id);
               const newestSaved = stored[stored.length - 1];
               const precedingSaved = stored[stored.length - 2];
               const canGenerateNewVersion =
@@ -970,36 +987,31 @@ export function ChatWindow({ character, story, stored, user }: {
                 isLatestMessage &&
                 !error &&
                 !busy &&
-                stored.some(
-                  (saved) =>
-                    saved.id === message.id &&
-                    saved.role === "user" &&
-                    saved.content.trim() === messageText(message).trim(),
-                );
+                savedMessage?.role==="user" && savedMessage.content.trim()===messageText(message).trim();
 
               return (
                 <div key={message.id} className="group/message" data-chat-message={message.id}>
                   <Bubble role={message.role} showThoughts={showThoughts} text={shownText} />
                   {(
                     <div className={`mt-1 flex flex-wrap items-center gap-1 px-1 ${message.role === "user" ? "justify-end" : "justify-start"}`}>
-                      {canManageAssistant && versions.length > 0 && (
-                        isLatestMessage && stored[stored.length - 1]?.id === message.id
+                      {canManageAssistant && versionCount > 0 && (
+                        isLatestMessage && stored[stored.length - 1]?.id === message.id && versions.length===versionCount
                           ? <div className="flex items-center gap-1 text-xs text-muted-foreground">
                               <Button type="button" variant="ghost" size="icon" className="size-7 rounded-full"
                                 aria-label="Versão anterior" disabled={busy || versionChanging || deletingMessages || selectedIndex === 0}
-                                onClick={() => void selectResponseVersion(message.id, selectedIndex <= 1 ? null : versions[selectedIndex - 2]!.id)}>
+                                onClick={() => void selectResponseVersion(message.id, selectedIndex <= 1 ? null : versions[selectedIndex - 2]!)}>
                                 <ChevronLeft className="size-3.5" />
                               </Button>
                               <span className="tabular-nums">{selectedIndex + 1}/{versions.length + 1}</span>
                               <Button type="button" variant="ghost" size="icon" className="size-7 rounded-full"
                                 aria-label="Próxima versão" disabled={busy || versionChanging || deletingMessages || selectedIndex >= versions.length}
-                                onClick={() => void selectResponseVersion(message.id, versions[selectedIndex]!.id)}>
+                                onClick={() => void selectResponseVersion(message.id, versions[selectedIndex]!)}>
                                 <ChevronRight className="size-3.5" />
                               </Button>
                             </div>
                           : <Button type="button" variant="ghost" size="sm" className="h-8 rounded-full px-2.5 text-xs"
                               onClick={() => setVersionViewerMessageId(message.id)}>
-                              Ver {versions.length + 1} versões
+                              Ver {versionCount + 1} versões
                             </Button>
                       )}
                       {canManageAssistant && isLatestMessage && (
@@ -1024,7 +1036,7 @@ export function ChatWindow({ character, story, stored, user }: {
                           )}
                         </Tooltip>
                       )}
-                      {stored.some((saved) => saved.id === message.id && saved.role === message.role) && (
+                      {savedMessage?.role===message.role && (
                         <Button
                           type="button"
                           variant="ghost"
@@ -1061,10 +1073,10 @@ export function ChatWindow({ character, story, stored, user }: {
                     </div>
                   )}
                   {message.role==="assistant" &&
-                    stored.some(saved=>saved.id===message.id&&saved.role==="assistant") &&
+                    savedMessage?.role==="assistant" &&
                     !busy && shouldSuggestVisual(
                       shownText,
-                      messages.slice(0,index+1).filter(item=>item.role==="assistant").length,
+                      assistantOrdinals[index]??0,
                       visualMode,visualFrequency,
                     ) && (
                     <VisualMomentCard
@@ -1143,7 +1155,7 @@ export function ChatWindow({ character, story, stored, user }: {
                 aria-label="Preparar imagem da última cena" disabled={busy || deletingMessages || versionChanging}
                 onClick={()=>{
                   const anchor= [...stored].reverse().find(m=>m.role==="assistant");
-                  openVisual("image",anchor?{id:anchor.id,role:"assistant",text:responseVersions.find(v => v.assistant_message_id === anchor.id && v.is_selected)?.content ?? anchor.content}:null);
+                  openVisual("image",anchor?{id:anchor.id,role:"assistant",text:versionsByMessage.get(anchor.id)?.selected_content ?? anchor.content}:null);
                 }}
                 className="size-9 shrink-0 rounded-full border-primary/35">
                 <ImageIcon className="size-4"/>
@@ -1152,7 +1164,7 @@ export function ChatWindow({ character, story, stored, user }: {
                 aria-label="Preparar vídeo da última cena" disabled={busy || deletingMessages || versionChanging}
                 onClick={()=>{
                   const anchor=[...stored].reverse().find(m=>m.role==="assistant");
-                  openVisual("video",anchor?{id:anchor.id,role:"assistant",text:responseVersions.find(v => v.assistant_message_id === anchor.id && v.is_selected)?.content ?? anchor.content}:null);
+                  openVisual("video",anchor?{id:anchor.id,role:"assistant",text:versionsByMessage.get(anchor.id)?.selected_content ?? anchor.content}:null);
                 }}
                 className="size-9 shrink-0 rounded-full border-primary/35">
                 <Film className="size-4"/>
@@ -1287,7 +1299,7 @@ function CharacterDialog({ character, open, onOpenChange, showThoughts, onThough
   );
 }
 
-function Bubble({ role, text, showThoughts }: { role: string; text: string; showThoughts: boolean }) {
+const Bubble=memo(function Bubble({ role, text, showThoughts }: { role: string; text: string; showThoughts: boolean }) {
   if (role === "user") {
     const command = parseCommand(text);
     if (command) return <div className="flex justify-center"><span className="rounded-full border border-primary/40 bg-chat-glass px-4 py-1.5 text-xs text-primary">{command.icon} {command.label}</span></div>;
@@ -1316,4 +1328,4 @@ function Bubble({ role, text, showThoughts }: { role: string; text: string; show
       </MessageContent>
     </Message>
   );
-}
+});

@@ -1,9 +1,9 @@
 import { Link, useRouteContext } from "@tanstack/react-router";
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Compass, Plus, Search, Sparkles, Trash2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { memo, useDeferredValue, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { charactersQuery, type Character } from "@/lib/characters";
+import { charactersQuery, type CharacterSummary } from "@/lib/characters";
 import { supabase } from "@/integrations/supabase/client";
 
 import { useCharacterImage } from "@/lib/character-portraits";
@@ -14,11 +14,13 @@ const MULTI_STORIES_ENABLED = import.meta.env["VITE_HYSTO_MULTI_STORIES"] === "t
 export function Catalog({ mineOnly = false }: { mineOnly?: boolean }) {
   const { user } = useRouteContext({ from: "/_authenticated" });
   const { data } = useSuspenseQuery(charactersQuery(user.id));
-  const mine = data.filter((c) => c.user_id === user.id);
-  const presets = data.filter((c) => !c.user_id);
+  const mine = useMemo(()=>data.filter((c)=>c.user_id===user.id),[data,user.id]);
+  const presets = useMemo(()=>data.filter(c=>!c.user_id),[data]);
   const [activeTab, setActiveTab] = useState<"all" | "mine" | "recent">("all");
   const [searchOpen, setSearchOpen] = useState(false);
   const [search, setSearch] = useState("");
+  const deferredSearch=useDeferredValue(search);
+  const [page,setPage]=useState(1);
   const characterIds = useMemo(() => data.map((character) => character.id), [data]);
   const { data: recent = [], isPending: recentPending } = useQuery({
     ...recentCharactersQuery(user.id, characterIds),
@@ -27,17 +29,18 @@ export function Catalog({ mineOnly = false }: { mineOnly?: boolean }) {
   const recentIds = useMemo(() => [...recent]
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
     .map((item) => item.characterId), [recent]);
+  const characterById=useMemo(()=>new Map(data.map(c=>[c.id,c])),[data]);
   const recents = useMemo(
-    () => recentIds.map((id) => data.find((character) => character.id === id)).filter((item): item is Character => Boolean(item)),
-    [recentIds, data],
+    () => recentIds.map(id=>characterById.get(id)).filter((item):item is CharacterSummary=>Boolean(item)),
+    [recentIds,characterById],
   );
   const featured = recents[0] ?? mine[0];
   const visible = useMemo(() => {
     const selected = mineOnly ? mine : activeTab === "mine" ? mine : activeTab === "recent" ? recents : [...mine, ...presets];
-    const query = search.trim().toLocaleLowerCase("pt-BR");
+    const query = deferredSearch.trim().toLocaleLowerCase("pt-BR");
     if (!query) return selected;
     return selected.filter((character) => [character.name, character.description, character.gender, ...character.tags].join(" ").toLocaleLowerCase("pt-BR").includes(query));
-  }, [activeTab, data, mine, mineOnly, presets, recents, search]);
+  }, [activeTab, mine, mineOnly, presets, recents, deferredSearch]);
 
   return (
     <div className="h-full overflow-y-auto bg-background">
@@ -48,7 +51,7 @@ export function Catalog({ mineOnly = false }: { mineOnly?: boolean }) {
             <h1 className="truncate font-display text-3xl sm:text-4xl">Personagens</h1>
           </div>
           <div className="flex shrink-0 items-center gap-1">
-            <Button type="button" variant="ghost" size="icon" className="rounded-full" aria-label="Buscar personagens" aria-expanded={searchOpen} onClick={() => { if (searchOpen) setSearch(""); setSearchOpen(!searchOpen); }}>
+            <Button type="button" variant="ghost" size="icon" className="rounded-full" aria-label="Buscar personagens" aria-expanded={searchOpen} onClick={() => { if (searchOpen) {setSearch("");setPage(1);} setSearchOpen(!searchOpen); }}>
               <Search />
             </Button>
             <Button asChild size="icon" className="rounded-full" aria-label="Criar personagem">
@@ -62,7 +65,7 @@ export function Catalog({ mineOnly = false }: { mineOnly?: boolean }) {
             <label className="relative block">
               <span className="sr-only">Buscar por nome, gênero ou tema</span>
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <input autoFocus value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar personagens" className="h-11 w-full rounded-md border border-input bg-card pl-10 pr-4 text-sm outline-none transition focus:border-primary focus:ring-1 focus:ring-primary" />
+              <input autoFocus value={search} onChange={(event) => {setSearch(event.target.value);setPage(1);}} placeholder="Buscar personagens" className="h-11 w-full rounded-md border border-input bg-card pl-10 pr-4 text-sm outline-none transition focus:border-primary focus:ring-1 focus:ring-primary" />
             </label>
           </div>
         )}
@@ -78,7 +81,7 @@ export function Catalog({ mineOnly = false }: { mineOnly?: boolean }) {
               params={{ id: featured.id }}
               className="grid grid-cols-[5.5rem_minmax(0,1fr)_auto] items-center gap-3 overflow-hidden rounded-lg border border-border bg-card p-2 transition-colors hover:border-primary/60"
             >
-              <CharacterImage character={featured} className="aspect-square size-[5.5rem] rounded-md" />
+              <CharacterImage character={featured} eager className="aspect-square size-[5.5rem] rounded-md" />
               <div className="min-w-0">
                 <h3 className="truncate font-semibold">{featured.name}</h3>
                 <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-muted-foreground">{featured.opening_scene || featured.description}</p>
@@ -89,9 +92,9 @@ export function Catalog({ mineOnly = false }: { mineOnly?: boolean }) {
         )}
 
         {!mineOnly && <nav className="mt-8 flex gap-6 overflow-x-auto border-b border-border px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="Filtros do catálogo">
-          <Tab active={activeTab === "all"} onClick={() => setActiveTab("all")}>Para você</Tab>
-          <Tab active={activeTab === "mine"} onClick={() => setActiveTab("mine")}>Seus personagens</Tab>
-          <Tab active={activeTab === "recent"} onClick={() => setActiveTab("recent")}>Mais recentes</Tab>
+          <Tab active={activeTab === "all"} onClick={() => {setActiveTab("all");setPage(1);}}>Para você</Tab>
+          <Tab active={activeTab === "mine"} onClick={() => {setActiveTab("mine");setPage(1);}}>Seus personagens</Tab>
+          <Tab active={activeTab === "recent"} onClick={() => {setActiveTab("recent");setPage(1);}}>Mais recentes</Tab>
         </nav>}
 
         {!mineOnly && activeTab === "recent" && recentPending ? (
@@ -99,9 +102,12 @@ export function Catalog({ mineOnly = false }: { mineOnly?: boolean }) {
             <p className="text-sm text-muted-foreground">Organizando suas histórias recentes...</p>
           </div>
         ) : visible.length > 0 ? (
-          <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
-            {visible.map((character) => <CharacterCard key={character.id} character={character} editable={character.user_id === user.id} />)}
-          </div>
+          <>
+            <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
+              {visible.slice(0,page*24).map((character) => <CharacterCard key={character.id} character={character} editable={character.user_id === user.id} />)}
+            </div>
+            {visible.length>page*24 && <div className="mt-5 text-center"><Button variant="outline" onClick={()=>setPage(p=>p+1)}>Carregar mais personagens ({visible.length-page*24})</Button></div>}
+          </>
         ) : (
           <div className="grid min-h-64 place-items-center text-center">
             <div><Compass className="mx-auto mb-3 size-7 text-primary" /><p className="text-sm text-muted-foreground">{search.trim() ? "Nenhum personagem encontrado." : activeTab === "recent" ? "Nenhuma conversa iniciada ainda." : "Você ainda não criou personagens."}</p></div>
@@ -112,9 +118,9 @@ export function Catalog({ mineOnly = false }: { mineOnly?: boolean }) {
   );
 }
 
-function CharacterImage({ character, className }: { character: Character; className: string }) {
+function CharacterImage({ character, className, eager=false }: { character: CharacterSummary; className: string; eager?:boolean }) {
   const image = useCharacterImage(character);
-  if (image) return <img referrerPolicy="no-referrer" src={image} alt={character.name} className={`${className} object-cover object-top`} />;
+  if (image) return <img loading={eager?"eager":"lazy"} decoding="async" referrerPolicy="no-referrer" src={image} alt={character.name} className={`${className} object-cover object-top`} />;
   return <div className={`${className} grid place-items-center bg-secondary text-5xl`}>{character.avatar}</div>;
 }
 
@@ -127,7 +133,7 @@ function Tab({ active, onClick, children }: { active: boolean; onClick: () => vo
   );
 }
 
-function CharacterCard({ character, editable }: { character: Character; editable: boolean }) {
+const CharacterCard=memo(function CharacterCard({ character, editable }: { character: CharacterSummary; editable: boolean }) {
   const qc = useQueryClient();
   const [deleting, setDeleting] = useState(false);
   const deleteChat = async () => {
@@ -170,4 +176,4 @@ function CharacterCard({ character, editable }: { character: Character; editable
       </div>
     </article>
   );
-}
+});

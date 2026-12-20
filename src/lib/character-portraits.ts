@@ -1,8 +1,8 @@
 import { usePrivatePortrait } from "@/lib/private-portraits";
-import lunaPortrait from "@/assets/luna-portrait.jpg";
-import rexPortrait from "@/assets/rex-portrait.jpg";
-import helenaPortrait from "@/assets/helena-portrait.jpg";
-import sherlockPortrait from "@/assets/sherlock-portrait.jpg";
+import lunaPortrait from "@/assets/luna-portrait.webp";
+import rexPortrait from "@/assets/rex-portrait.webp";
+import helenaPortrait from "@/assets/helena-portrait.webp";
+import sherlockPortrait from "@/assets/sherlock-portrait.webp";
 
 const presetPortraits: Record<string, string> = {
   "Luna Corvo": lunaPortrait,

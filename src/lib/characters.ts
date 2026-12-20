@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
 
 export type Character = Database["public"]["Tables"]["characters"]["Row"];
+export type CharacterSummary = Pick<Character,"id"|"name"|"avatar"|"image_url"|"user_id"|"gender"|"tags"|"description"|"opening_scene"|"created_at">;
 
 export const SCENE_COMMANDS = [
   { id: "advance", label: "/Algo Acontece", description: "Introduza um desenvolvimento lógico que se encaixe na cena atual.", icon: "💗" },
@@ -29,21 +30,27 @@ export { stripNarrativeControlTags, parseNarrativeSegments, type NarrativeSegmen
 
 export const charactersQuery = (userId:string) => queryOptions({
   queryKey: ["characters",userId],
-  queryFn: async () => {
-    const { data, error } = await supabase
-      .from("characters")
-      .select("*")
-      .or(`user_id.eq.${userId},user_id.is.null`)
-      .order("user_id", { nullsFirst: false })
-      .order("created_at");
-    if (error) throw error;
-    return data;
+  staleTime:60_000,
+  queryFn: async ({signal}):Promise<CharacterSummary[]> => {
+    const all:CharacterSummary[]=[];
+    const pageSize=200;
+    for(let start=0;;start+=pageSize){
+      const {data,error}=await supabase.from("characters")
+        .select("id,name,avatar,image_url,user_id,gender,tags,description,opening_scene,created_at")
+        .or(`user_id.eq.${userId},user_id.is.null`)
+        .order("user_id",{nullsFirst:false}).order("created_at").order("id")
+        .range(start,start+pageSize-1).abortSignal(signal);
+      if(error)throw error;
+      all.push(...(data??[]));
+      if(!data||data.length<pageSize)return all;
+    }
   },
 });
 
 export const characterQuery = (id: string,userId:string) =>
   queryOptions({
     queryKey: ["character", id,userId],
+    staleTime:60_000,
     queryFn: async () => {
       const { data, error } = await supabase.from("characters").select("*").eq("id", id).or(`user_id.eq.${userId},user_id.is.null`).single();
       if (error) throw error;

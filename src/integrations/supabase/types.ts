@@ -657,6 +657,14 @@ export type Database = {
         Args: { p_claim_token: string; p_user_message_id: string }
         Returns: boolean
       }
+      recent_character_activity: {
+        Args: { p_character_ids: string[] }
+        Returns: { character_id: string; updated_at: string }[]
+      }
+      chat_version_overview: {
+        Args: { p_story_id: string; p_assistant_ids: string[]; p_latest_id: string | null }
+        Returns: { assistant_message_id: string; version_count: number; selected_id: string | null; selected_content: string | null; version_ids: string[] }[]
+      }
       reserve_ai_request: {
         Args: { p_operation: string }
         Returns: boolean

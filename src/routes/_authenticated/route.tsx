@@ -1,9 +1,9 @@
 import { createFileRoute, Link, Outlet, redirect, useNavigate, useRouterState } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { LayoutDashboard, Users, UserRound, CircleUserRound } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { ChatRail, chatRailModeEnabled } from "@/components/chat-rail";
+import { ChatRail } from "@/components/chat-rail";
 
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
@@ -27,7 +27,7 @@ function Layout() {
     { to: "/profile", label: "Perfil", icon: CircleUserRound },
   ] as const;
   const { queryClient } = Route.useRouteContext();
-  const lastPath = useRef(pathname);
+  const desktop=useSyncExternalStore(subscribeDesktop,getDesktop,()=>false);
   const [blocked,setBlocked]=useState(false);
   useEffect(()=>{
     let active=true;
@@ -41,13 +41,6 @@ function Layout() {
     });
     return ()=>{active=false;data.subscription.unsubscribe();};
   },[user.id,queryClient,navigate]);
-  useEffect(() => {
-    if (pathname === lastPath.current) return;
-    lastPath.current = pathname;
-    void queryClient.invalidateQueries({
-      queryKey: [chatRailModeEnabled ? "chat-rail-stories" : "chat-rail-legacy", user.id],
-    });
-  }, [pathname, user.id, queryClient]);
 
   async function signOut() {
     setBlocked(true);
@@ -80,17 +73,26 @@ function Layout() {
       </nav>
       <div className="flex min-h-0 flex-1">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <div className="shrink-0 px-2 pb-1 pt-1.5 md:hidden">
+          {!desktop && <div className="shrink-0 px-2 pb-1 pt-1.5 md:hidden">
             <ChatRail userId={user.id} horizontal />
-          </div>
+          </div>}
           <div className="min-h-0 flex-1">
             <Outlet />
           </div>
         </div>
-        <aside className="hidden min-h-0 shrink-0 py-2 pl-1 pr-2 md:block" aria-label="Navegação global de conversas">
+        {desktop && <aside className="hidden min-h-0 shrink-0 py-2 pl-1 pr-2 md:block" aria-label="Navegação global de conversas">
           <ChatRail userId={user.id} />
-        </aside>
+        </aside>}
       </div>
     </div>
   );
+}
+
+const desktopMedia="(min-width: 768px)";
+const getDesktop=()=>typeof window!=="undefined" && typeof window.matchMedia==="function" && window.matchMedia(desktopMedia).matches;
+function subscribeDesktop(listener:()=>void) {
+  if(typeof window==="undefined"||typeof window.matchMedia!=="function")return ()=>{};
+  const media=window.matchMedia(desktopMedia);
+  media.addEventListener("change",listener);
+  return ()=>media.removeEventListener("change",listener);
 }

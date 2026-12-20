@@ -1,4 +1,4 @@
-import type { Character } from "@/lib/characters";
+import type { CharacterSummary } from "@/lib/characters";
 
 export type ChatRailItem = {
   id: string;
@@ -24,7 +24,7 @@ const newestFirst = (a: ChatRailItem, b: ChatRailItem) =>
   b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id);
 
 export function buildLegacyRailItems(
-  characters: readonly Character[],
+  characters: readonly CharacterSummary[],
   recent: readonly RecentCharacter[],
   activeCharacterId?: string,
 ): ChatRailItem[] {
@@ -60,7 +60,7 @@ export function buildLegacyRailItems(
 }
 
 export function buildStoryRailItems(
-  characters: readonly Character[],
+  characters: readonly CharacterSummary[],
   stories: readonly RailStory[],
 ): ChatRailItem[] {
   const byId = new Map(characters.map((character) => [character.id, character]));

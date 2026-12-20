@@ -13,8 +13,6 @@ import {
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { cjk } from "@streamdown/cjk";
-import { code } from "@streamdown/code";
-import { math } from "@streamdown/math";
 import type { UIMessage } from "ai";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import type { ComponentProps, HTMLAttributes, ReactElement } from "react";
@@ -27,7 +25,7 @@ import {
   useMemo,
   useState,
 } from "react";
-import { Streamdown } from "streamdown";
+import { Streamdown, type PluginConfig } from "streamdown";
 
 export type MessageProps = HTMLAttributes<HTMLDivElement> & {
   from: UIMessage["role"];
@@ -320,16 +318,33 @@ export const MessageBranchPage = ({
 
 export type MessageResponseProps = ComponentProps<typeof Streamdown>;
 
-const streamdownPlugins = { cjk, code, math };
-
-export const MessageResponse = memo(
-  ({ className, ...props }: MessageResponseProps) => (
+const basePlugins:PluginConfig={cjk};
+let codeLoad:Promise<NonNullable<PluginConfig["code"]>>|undefined;
+let mathLoad:Promise<NonNullable<PluginConfig["math"]>>|undefined;
+export function narrativePlugins(text:unknown) {
+  const value=typeof text==="string"?text:"";
+  return {code:/(?:^|\n)\s*(?:```|~~~)/.test(value),math:/\$|\\[([]/.test(value)};
+}
+export const MessageResponse=memo(function MessageResponse({className,...props}:MessageResponseProps) {
+  const needs=narrativePlugins(props.children);
+  const [plugins,setPlugins]=useState<PluginConfig>(basePlugins);
+  useEffect(()=>{
+    let current=true;
+    if(needs.code) {
+      codeLoad??=import("@streamdown/code").then(m=>m.code);
+      void codeLoad.then(code=>{if(current)setPlugins(prev=>({...prev,code}));}).catch(()=>{codeLoad=undefined;});
+    }
+    if(needs.math) {
+      mathLoad??=import("@streamdown/math").then(m=>m.math);
+      void mathLoad.then(math=>{if(current)setPlugins(prev=>({...prev,math}));}).catch(()=>{mathLoad=undefined;});
+    }
+    return ()=>{current=false;};
+  },[needs.code,needs.math]);
+  return (
     <Streamdown
-      className={cn(
-        "size-full [&>*:first-child]:mt-0 [&>*:last-child]:mb-0",
-        className
-      )}
-      plugins={streamdownPlugins}
+      key={`${Boolean(plugins.code)}:${Boolean(plugins.math)}`}
+      className={cn("size-full [&>*:first-child]:mt-0 [&>*:last-child]:mb-0",className)}
+      plugins={plugins}
       {...props}
       skipHtml
       disallowedElements={["img","iframe","object","embed","audio","video","source","form","input"]}
@@ -341,11 +356,8 @@ export const MessageResponse = memo(
         } catch {return "";}
       }}
     />
-  ),
-  (prevProps, nextProps) =>
-    prevProps.children === nextProps.children &&
-    nextProps.isAnimating === prevProps.isAnimating
-);
+  );
+});
 
 MessageResponse.displayName = "MessageResponse";
 

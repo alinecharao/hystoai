@@ -6,12 +6,15 @@ export type Story = Database["public"]["Tables"]["stories"]["Row"];
 
 export const storiesForCharacterQuery = (userId: string, characterId: string) => queryOptions({
   queryKey: ["stories", userId, characterId],
-  queryFn: async () => {
-    const { data, error } = await supabase.from("stories")
-      .select("*").eq("user_id", userId).eq("character_id", characterId)
-      .order("updated_at", { ascending: false }).order("id", { ascending: false });
-    if (error) throw error;
-    return data;
+  queryFn: async ({signal}):Promise<Story[]> => {
+    const all:Story[]=[];
+    for(let start=0;;start+=200){
+      const {data,error}=await supabase.from("stories").select("*").eq("user_id",userId).eq("character_id",characterId)
+        .order("updated_at",{ascending:false}).order("id",{ascending:false}).range(start,start+199).abortSignal(signal);
+      if(error)throw error;
+      all.push(...(data??[]));
+      if(!data||data.length<200)return all;
+    }
   },
   staleTime: 0,
 });

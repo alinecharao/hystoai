@@ -28,7 +28,7 @@ export function ChatRail({ userId, horizontal = false }: { userId: string; horiz
     queryKey: ["chat-rail-stories", userId],
     enabled: chatRailModeEnabled && !loadingCharacters && !charactersError,
     staleTime: 30_000,
-    queryFn: async (): Promise<RailStory[]> => {
+    queryFn: async ({signal}): Promise<RailStory[]> => {
       const batchSize = 200;
       const all: RailStory[] = [];
       // Every active story belongs in the global rail. Fetch IDs and metadata
@@ -38,7 +38,7 @@ export function ChatRail({ userId, horizontal = false }: { userId: string; horiz
           .select("id, character_id, title, updated_at, archived_at")
           .eq("user_id", userId).is("archived_at", null)
           .order("updated_at", { ascending: false }).order("id", { ascending: false })
-          .range(start, start + batchSize - 1);
+          .range(start, start + batchSize - 1).abortSignal(signal);
         if (error) throw error;
         all.push(...(data ?? []));
         if (!data || data.length < batchSize) break;
