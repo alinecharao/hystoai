@@ -12,6 +12,10 @@ import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type UIMessage } from "ai";
 import {
   Brain,
+  BookMarked,
+  MessageCircleMore,
+  Send,
+  UserRound,
   ChevronLeft,
   ChevronRight,
   RotateCcw,
@@ -28,7 +32,8 @@ import {
   ConversationContent,
   ConversationScrollButton,
 } from "@/components/ai-elements/conversation";
-import { Message, MessageContent, MessageResponse } from "@/components/ai-elements/message";
+import { MessageResponse } from "@/components/ai-elements/message";
+import { ChatRail } from "@/components/chat-rail";
 import {
   PromptInput,
   PromptInputSubmit,
@@ -109,20 +114,28 @@ const AI_PROVIDER_LABELS: Record<AiProvider, string> = {
   openai: "OpenAI",
 };
 
-function Avatar({ character, className }: { character: Character; className: string }) {
-  const image = useCharacterImage(character);
+function Avatar({
+  character,
+  image,
+  className,
+}: {
+  character: Character;
+  image: string;
+  className: string;
+}) {
   if (image)
     return (
       <img
         referrerPolicy="no-referrer"
         src={image}
-        alt={character.name}
-        className={`${className} shrink-0 rounded-full object-cover`}
+        alt=""
+        className={`${className} shrink-0 rounded-full border border-border object-cover object-top`}
       />
     );
   return (
     <span
-      className={`${className} flex shrink-0 items-center justify-center rounded-full bg-secondary`}
+      aria-hidden="true"
+      className={`${className} flex shrink-0 items-center justify-center rounded-full border border-border bg-secondary`}
     >
       {character.avatar}
     </span>
@@ -288,6 +301,7 @@ export function ChatWindow({
   };
   const [historyDialog, setHistoryDialog] = useState(false);
   const [storyMemoryDialog, setStoryMemoryDialog] = useState(false);
+  const [railOpen, setRailOpen] = useState(false);
   const [visualType, setVisualType] = useState<VisualType>("image");
   const [visualAnchor, setVisualAnchor] = useState<VisualAnchor | null>(null);
   const [visualOpen, setVisualOpen] = useState(false);
@@ -346,6 +360,7 @@ export function ChatWindow({
   const [personaName, setPersonaName] = useState("");
   const [personaDescription, setPersonaDescription] = useState("");
   const [personaSaving, setPersonaSaving] = useState(false);
+  const activePersona = personas.find((persona) => persona.id === personaId);
   const personaIdRef = useRef(personaId);
   personaIdRef.current = personaId;
   const [errorHidden, setErrorHidden] = useState(false);
@@ -1282,64 +1297,100 @@ export function ChatWindow({
         </DialogContent>
       </Dialog>
       <div className="relative flex h-full min-h-0 flex-col overflow-hidden bg-background">
-        {image && (
-          <div className="pointer-events-none absolute inset-0 sm:hidden" aria-hidden="true">
-            <img
-              referrerPolicy="no-referrer"
-              src={image}
-              alt=""
-              className="size-full object-cover"
-            />
-            <div className="absolute inset-0 bg-chat-overlay backdrop-blur-[2px]" />
+        <header className="editorial-chat-header relative z-20 shrink-0 border-b border-border/70">
+          <div className="mx-auto flex w-full max-w-5xl items-center gap-2 px-2 py-3 sm:gap-3 sm:px-6 md:pb-4 md:pt-7">
+            <Button
+              asChild
+              variant="ghost"
+              size="icon"
+              className="size-10 shrink-0 rounded-md"
+              aria-label={story ? "Voltar à biblioteca de histórias" : "Voltar ao catálogo"}
+            >
+              {story ? (
+                <Link to="/library/$characterId" params={{ characterId: character.id }}>
+                  <ChevronLeft />
+                </Link>
+              ) : (
+                <Link to="/dashboard">
+                  <ChevronLeft />
+                </Link>
+              )}
+            </Button>
+            <button
+              type="button"
+              onClick={() => setOpenInfo(true)}
+              className="shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              title={`Abrir cartão de ${character.name}`}
+              aria-label={`Abrir cartão de ${character.name}`}
+            >
+              <Avatar character={character} image={image} className="size-11 text-xl md:size-14" />
+            </button>
+            <div className="min-w-0 flex-1">
+              <h1
+                title={story?.title || character.name}
+                className="truncate font-display text-lg leading-tight sm:text-2xl md:text-3xl"
+              >
+                {story?.title || character.name}
+              </h1>
+              <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 text-xs text-muted-foreground sm:text-sm">
+                {story && <span className="truncate">{character.name}</span>}
+                <span className="flex min-w-0 items-center gap-1">
+                  <UserRound className="size-3.5 shrink-0" aria-hidden="true" />
+                  <span className="truncate">
+                    {activePersona ? `Persona: ${activePersona.name}` : "Sem persona"}
+                  </span>
+                </span>
+              </div>
+            </div>
+            <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="size-10 border-border/80 bg-background/50"
+                onClick={() => setRailOpen(!railOpen)}
+                aria-label="Conversas recentes"
+                aria-expanded={railOpen}
+                title="Conversas recentes"
+              >
+                <MessageCircleMore className="size-5" />
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="size-10 border-border/80 bg-background/50 lg:w-auto lg:px-3"
+                onClick={() => openConversationMenu("settings")}
+                aria-label="Abrir configurações da conversa"
+                title="Configurações da conversa"
+              >
+                <Settings2 className="size-5" />
+                <span className="hidden lg:inline">Configurações</span>
+              </Button>
+            </div>
           </div>
-        )}
-
-        <header className="relative z-20 grid h-16 shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 border-b border-border/50 bg-background/80 px-3 backdrop-blur-xl sm:h-auto sm:px-5 sm:py-3">
-          <Button
-            asChild
-            variant="ghost"
-            size="icon"
-            className="shrink-0 rounded-full"
-            aria-label={story ? "Voltar à biblioteca de histórias" : "Voltar ao catálogo"}
+          {railOpen && (
+            <div className="mx-auto max-w-5xl px-3 pb-3 sm:px-6">
+              <ChatRail userId={user.id} horizontal />
+            </div>
+          )}
+          <div
+            aria-hidden="true"
+            className="editorial-chat-divider absolute inset-x-4 bottom-0 sm:inset-x-8"
           >
-            {story ? (
-              <Link to="/library/$characterId" params={{ characterId: character.id }}>
-                <ChevronLeft />
-              </Link>
-            ) : (
-              <Link to="/dashboard">
-                <ChevronLeft />
-              </Link>
-            )}
-          </Button>
-          <button
-            type="button"
-            onClick={() => setOpenInfo(true)}
-            className="flex min-w-0 items-center justify-center gap-2 text-left"
-            aria-label={`Abrir cartão de ${character.name}`}
-          >
-            <Avatar character={character} className="size-8 text-base" />
-            <span className="truncate font-sans text-sm font-semibold">
-              {character.name}
-              {story ? ` · ${story.title}` : ""}
-            </span>
-          </button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="shrink-0 rounded-full"
-            onClick={() => openConversationMenu("settings")}
-            aria-label="Abrir configurações da conversa"
-          >
-            <Settings2 className="size-5" />
-          </Button>
+            ✦
+          </div>
         </header>
 
         <Conversation className="relative z-10 min-h-0">
-          <ConversationContent className="mx-auto w-full max-w-3xl gap-5 px-4 pb-8 pt-6 sm:px-5 sm:py-8">
+          <ConversationContent className="mx-auto w-full max-w-3xl gap-6 px-3 pb-6 pt-5 sm:gap-7 sm:px-7 sm:py-8">
             {character.opening_scene && (
-              <Bubble role="assistant" text={character.opening_scene} showThoughts={showThoughts} />
+              <Bubble
+                character={character}
+                portraitSrc={image}
+                role="assistant"
+                text={character.opening_scene}
+                showThoughts={showThoughts}
+              />
             )}
             {visibleMessageStart === 0 && stored.length >= 100 && (
               <div className="pb-2 text-center">
@@ -1416,10 +1467,16 @@ export function ChatWindow({
 
               return (
                 <div key={message.id} className="group/message" data-chat-message={message.id}>
-                  <Bubble role={message.role} showThoughts={showThoughts} text={shownText} />
+                  <Bubble
+                    character={character}
+                    portraitSrc={image}
+                    role={message.role}
+                    showThoughts={showThoughts}
+                    text={shownText}
+                  />
                   {
                     <div
-                      className={`mt-1 flex flex-wrap items-center gap-1 px-1 ${message.role === "user" ? "justify-end" : "justify-start"}`}
+                      className={`mt-1 flex flex-wrap items-center gap-1 ${message.role === "user" ? "justify-end" : "justify-start pl-11 sm:pl-14"}`}
                     >
                       {canManageAssistant &&
                         versionCount > 0 &&
@@ -1431,7 +1488,7 @@ export function ChatWindow({
                               type="button"
                               variant="ghost"
                               size="icon"
-                              className="size-7 rounded-full"
+                              className="size-9 rounded-md"
                               aria-label="Versão anterior"
                               disabled={
                                 busy || versionChanging || deletingMessages || selectedIndex === 0
@@ -1452,7 +1509,7 @@ export function ChatWindow({
                               type="button"
                               variant="ghost"
                               size="icon"
-                              className="size-7 rounded-full"
+                              className="size-9 rounded-md"
                               aria-label="Próxima versão"
                               disabled={
                                 busy ||
@@ -1493,10 +1550,12 @@ export function ChatWindow({
                                   !canGenerateNewVersion
                                 }
                                 onClick={() => void regenerateAssistantMessage(message, index)}
-                                className="h-8 rounded-full px-2.5 text-xs text-muted-foreground opacity-100 transition hover:text-foreground sm:opacity-0 sm:group-hover/message:opacity-100"
+                                className="h-9 rounded-md px-2 text-xs text-muted-foreground transition hover:text-foreground"
+                                aria-label="Gerar nova resposta"
+                                title="Gerar nova resposta"
                               >
                                 <RotateCcw className="size-3.5" />
-                                Gerar nova resposta
+                                <span className="hidden sm:inline">Gerar nova resposta</span>
                               </Button>
                             </span>
                           </TooltipTrigger>
@@ -1511,7 +1570,9 @@ export function ChatWindow({
                           variant="ghost"
                           size="sm"
                           disabled={busy || versionChanging || deletingMessages}
-                          className="h-8 rounded-full px-2.5 text-xs text-muted-foreground"
+                          className="h-9 rounded-md px-2 text-xs text-muted-foreground"
+                          aria-label="Guardar na memória"
+                          title="Guardar na memória"
                           onClick={(event) => {
                             // A selection is copied only if it belongs to this
                             // exact message. No whole conversation is stored.
@@ -1526,7 +1587,8 @@ export function ChatWindow({
                             setStoryMemoryDialog(true);
                           }}
                         >
-                          <Brain className="size-3.5" /> Guardar na memória
+                          <Brain className="size-4" />
+                          <span className="hidden sm:inline">Guardar na memória</span>
                         </Button>
                       )}
                       <Button
@@ -1535,10 +1597,12 @@ export function ChatWindow({
                         size="sm"
                         disabled={busy || versionChanging || deletingMessages}
                         onClick={() => void deleteIndividualMessage(message)}
-                        className="h-8 rounded-full px-2.5 text-xs text-muted-foreground opacity-100 transition hover:text-destructive sm:opacity-0 sm:group-hover/message:opacity-100"
+                        className="h-9 rounded-md px-2 text-xs text-muted-foreground transition hover:text-destructive"
+                        aria-label="Apagar mensagem"
+                        title="Apagar mensagem"
                       >
                         <Trash2 className="size-3.5" />
-                        Apagar
+                        <span className="hidden sm:inline">Apagar</span>
                       </Button>
                     </div>
                   }
@@ -1634,12 +1698,24 @@ export function ChatWindow({
               </div>
             )}
           </ConversationContent>
-          <ConversationScrollButton />
+          <ConversationScrollButton aria-label="Ir para a última mensagem" />
         </Conversation>
 
-        <footer className="relative z-20 shrink-0 border-t border-border/40 bg-background/85 px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-xl sm:px-5 sm:py-4">
+        <footer className="relative z-20 shrink-0 border-t border-border/70 bg-background px-3 pb-[max(.75rem,env(safe-area-inset-bottom))] pt-2 sm:px-6 sm:py-3">
           <div className="mx-auto max-w-3xl space-y-2">
-            <div className="flex items-center gap-2 pb-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setStoryMemoryDialog(true)}
+                className="h-10 rounded-md border-border/80 bg-card px-2.5 text-xs sm:px-3"
+                aria-label="Memória da história"
+                title="Memória da história"
+              >
+                <BookMarked className="size-4" />
+                <span>Memória</span>
+              </Button>
               <Button
                 type="button"
                 size="icon"
@@ -1661,7 +1737,7 @@ export function ChatWindow({
                       : null,
                   );
                 }}
-                className="size-9 shrink-0 rounded-full border-primary/35"
+                className="size-10 shrink-0 rounded-md border-border/80 bg-card"
               >
                 <ImageIcon className="size-4" />
               </Button>
@@ -1686,7 +1762,7 @@ export function ChatWindow({
                       : null,
                   );
                 }}
-                className="size-9 shrink-0 rounded-full border-primary/35"
+                className="size-10 shrink-0 rounded-md border-border/80 bg-card"
               >
                 <Film className="size-4" />
               </Button>
@@ -1695,24 +1771,16 @@ export function ChatWindow({
                 variant="outline"
                 size="sm"
                 onClick={() => openConversationMenu("guide")}
-                className="h-9 min-w-0 flex-1 rounded-full border-primary/35 bg-chat-glass px-3 text-xs font-semibold sm:flex-none"
+                className="h-10 rounded-md border-border/80 bg-card px-2.5 text-xs font-medium sm:px-3"
+                aria-label="Guie a sua história"
+                title="Guie a sua história"
               >
-                <BookOpen className="size-4 shrink-0" />{" "}
-                <span className="truncate">Guie a sua história</span>
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => openConversationMenu("settings")}
-                className="h-9 min-w-0 flex-1 rounded-full border-primary/35 bg-chat-glass px-3 text-xs font-semibold sm:flex-none"
-              >
-                <Settings2 className="size-4 shrink-0" />{" "}
-                <span className="truncate">Configurações</span>
+                <BookOpen className="size-4 shrink-0" /> <span className="sm:hidden">Guia</span>
+                <span className="hidden sm:inline">Guie a sua história</span>
               </Button>
             </div>
             {unconfirmedTurn && !busy && (
-              <div className="space-y-2 rounded-lg border border-border bg-card p-3 text-xs">
+              <div className="max-h-[30dvh] space-y-2 overflow-y-auto rounded-lg border border-border bg-card p-3 text-xs">
                 <p className="font-medium">Envio aguardando confirmação</p>
                 <p className="text-muted-foreground">
                   Sua mensagem foi mantida neste navegador. Verifique se foi registrada antes de
@@ -1763,7 +1831,7 @@ export function ChatWindow({
               </div>
             )}
             <PromptInput
-              className="relative rounded-3xl border-border bg-chat-glass shadow-lg"
+              className="relative rounded-xl border-input bg-card shadow-none"
               onSubmit={(message) => {
                 const text = message.text; // Keep the author's original paragraph breaks.
                 if (
@@ -1791,7 +1859,8 @@ export function ChatWindow({
                 value={input}
                 onChange={(event) => setInput(event.target.value)}
                 placeholder="Escreva sua mensagem..."
-                className="min-h-14 max-h-36 overflow-y-auto py-4 pl-4 pr-3 text-base leading-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                className="min-h-12 max-h-[24dvh] overflow-y-auto py-3 pl-3 pr-2 text-base leading-6"
+                aria-label="Escreva sua mensagem"
               />
               <PromptInputSubmit
                 status={status}
@@ -1801,8 +1870,17 @@ export function ChatWindow({
                   deletingMessages ||
                   (!busy && (!input.trim() || Boolean(unconfirmedTurn)))
                 }
-                className="mr-2 size-10 shrink-0 self-center rounded-full bg-chat-action text-primary-foreground hover:bg-chat-action/90"
-              />
+                className="editorial-action mr-1.5 size-10 shrink-0 self-center rounded-lg"
+                aria-label={
+                  status === "submitted" || status === "streaming"
+                    ? "Interromper resposta"
+                    : "Enviar mensagem"
+                }
+              >
+                {status === "submitted" || status === "streaming" ? undefined : (
+                  <Send className="size-5" />
+                )}
+              </PromptInputSubmit>
             </PromptInput>
           </div>
         </footer>
@@ -1972,10 +2050,14 @@ function CharacterDialog({
 }
 
 const Bubble = memo(function Bubble({
+  character,
+  portraitSrc,
   role,
   text,
   showThoughts,
 }: {
+  character: Character;
+  portraitSrc: string;
   role: string;
   text: string;
   showThoughts: boolean;
@@ -1991,39 +2073,44 @@ const Bubble = memo(function Bubble({
         </div>
       );
     return (
-      <Message from="user">
-        <MessageContent className="whitespace-pre-wrap break-words rounded-2xl rounded-br-sm bg-primary px-4 py-3 text-primary-foreground">
-          {text}
-        </MessageContent>
-      </Message>
+      <div className="editorial-user-message ml-auto w-fit min-w-0 max-w-[94%] rounded-xl border border-primary/65 px-4 py-3 sm:max-w-[86%] sm:px-5">
+        <div className="mb-1 flex items-center gap-2 font-display text-base font-semibold">
+          <UserRound className="size-4 text-primary" aria-hidden="true" /> Você
+        </div>
+        <div className="editorial-narrative whitespace-pre-wrap break-words">{text}</div>
+      </div>
     );
   }
   const segments = parseNarrativeSegments(text);
   return (
-    <Message from="assistant" className="max-w-full">
-      <MessageContent className="w-full gap-4 rounded-3xl border border-border/30 bg-chat-panel px-5 py-5 shadow-xl backdrop-blur-md sm:overflow-visible sm:rounded-none sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none sm:backdrop-blur-none">
-        {segments.map((segment, index) =>
-          segment.type === "thought" ? (
-            showThoughts && (
-              <div
+    <div className="flex min-w-0 items-start gap-2.5 sm:gap-3">
+      <Avatar character={character} image={portraitSrc} className="size-9 text-lg sm:size-11" />
+      <div className="min-w-0 flex-1 pt-0.5">
+        <p className="mb-1 font-display text-lg font-semibold">{character.name}</p>
+        <div className="flex min-w-0 flex-col gap-3">
+          {segments.map((segment, index) =>
+            segment.type === "thought" ? (
+              showThoughts && (
+                <div
+                  key={`${segment.type}-${index}`}
+                  role="note"
+                  aria-label="Pensamento do personagem"
+                  className="editorial-narrative my-1 min-w-0 whitespace-pre-wrap break-words rounded-r-lg border-l-2 border-primary/60 bg-primary/5 px-3 py-2 italic text-muted-foreground"
+                >
+                  {segment.text}
+                </div>
+              )
+            ) : (
+              <MessageResponse
                 key={`${segment.type}-${index}`}
-                role="note"
-                aria-label="Pensamento do personagem"
-                className="my-1 w-full min-w-0 whitespace-pre-wrap break-words rounded-r-lg border-l-[3px] border-primary/60 bg-primary/5 px-3 py-2 text-[15px] italic leading-[1.55] text-muted-foreground"
+                className="editorial-narrative prose-chat min-w-0 whitespace-pre-wrap break-words"
               >
                 {segment.text}
-              </div>
-            )
-          ) : (
-            <MessageResponse
-              key={`${segment.type}-${index}`}
-              className="prose-chat whitespace-pre-wrap break-words text-[17px] leading-[1.55] sm:text-[15px]"
-            >
-              {segment.text}
-            </MessageResponse>
-          ),
-        )}
-      </MessageContent>
-    </Message>
+              </MessageResponse>
+            ),
+          )}
+        </div>
+      </div>
+    </div>
   );
 });

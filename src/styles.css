@@ -221,3 +221,46 @@
 .editorial-action:hover {
   background: var(--accent);
 }
+
+/* Reading view: text stays on a quiet, opaque surface, even on mobile. */
+.editorial-chat-header {
+  background-color: var(--background);
+}
+@media (min-width: 768px) {
+  .editorial-chat-header {
+    background-image:
+      linear-gradient(to bottom, oklch(0.19 0.032 245 / 0.35), var(--background)),
+      url("./assets/editorial-landscape.webp");
+    background-position: center top;
+    background-size: cover;
+  }
+}
+.editorial-chat-divider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  color: var(--primary);
+  font-size: 0.8rem;
+  transform: translateY(50%);
+  pointer-events: none;
+}
+.editorial-chat-divider::before,
+.editorial-chat-divider::after {
+  content: "";
+  height: 1px;
+  flex: 1;
+  background: linear-gradient(90deg, transparent, var(--primary));
+}
+.editorial-chat-divider::after {
+  transform: scaleX(-1);
+}
+.editorial-narrative {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1.06rem;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.editorial-user-message {
+  background: linear-gradient(135deg, oklch(0.28 0.055 190), oklch(0.22 0.035 233));
+}

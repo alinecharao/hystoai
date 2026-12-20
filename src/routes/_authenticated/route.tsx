@@ -19,7 +19,6 @@ import {
 } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { ChatRail } from "@/components/chat-rail";
 
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
@@ -158,23 +157,10 @@ function Layout() {
         <div
           className={`flex min-h-0 min-w-0 flex-1 flex-col ${isChat ? "pt-[env(safe-area-inset-top)] md:pt-0" : ""}`}
         >
-          {isChat && !desktop && (
-            <div className="shrink-0 px-2 py-1.5">
-              <ChatRail userId={user.id} horizontal />
-            </div>
-          )}
-          <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className={`min-h-0 flex-1 ${isChat ? "overflow-hidden" : "overflow-y-auto"}`}>
             <Outlet />
           </div>
         </div>
-        {isChat && desktop && (
-          <aside
-            className="min-h-0 shrink-0 py-2 pl-1 pr-2"
-            aria-label="Navegação global de conversas"
-          >
-            <ChatRail userId={user.id} />
-          </aside>
-        )}
       </div>
       {!isChat && (
         <nav
