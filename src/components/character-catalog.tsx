@@ -1,12 +1,13 @@
 import { Link, useRouteContext } from "@tanstack/react-router";
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { Compass, Plus, Search, Sparkles, Trash2 } from "lucide-react";
+import { Compass, Plus, Search, Trash2 } from "lucide-react";
 import { memo, useDeferredValue, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { charactersQuery, type CharacterSummary } from "@/lib/characters";
 import { supabase } from "@/integrations/supabase/client";
 
 import { useCharacterImage } from "@/lib/character-portraits";
+import { ChatRail } from "@/components/chat-rail";
 import { recentCharactersQuery } from "@/lib/recent-characters";
 
 const MULTI_STORIES_ENABLED = import.meta.env["VITE_HYSTO_MULTI_STORIES"] === "true";
@@ -17,7 +18,6 @@ export function Catalog({ mineOnly = false }: { mineOnly?: boolean }) {
   const mine = useMemo(() => data.filter((c) => c.user_id === user.id), [data, user.id]);
   const presets = useMemo(() => data.filter((c) => !c.user_id), [data]);
   const [activeTab, setActiveTab] = useState<"all" | "mine" | "recent">("all");
-  const [searchOpen, setSearchOpen] = useState(false);
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search);
   const [page, setPage] = useState(1);
@@ -41,7 +41,6 @@ export function Catalog({ mineOnly = false }: { mineOnly?: boolean }) {
         .filter((item): item is CharacterSummary => Boolean(item)),
     [recentIds, characterById],
   );
-  const featured = recents[0] ?? mine[0];
   const visible = useMemo(() => {
     const selected = mineOnly
       ? mine
@@ -61,94 +60,54 @@ export function Catalog({ mineOnly = false }: { mineOnly?: boolean }) {
   }, [activeTab, mine, mineOnly, presets, recents, deferredSearch]);
 
   return (
-    <div className="h-full overflow-y-auto bg-background">
-      <div className="mx-auto max-w-6xl px-3 pb-10 pt-5 sm:px-6 sm:pt-8">
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-1">
-          <div className="min-w-0">
-            <p className="text-xs font-semibold uppercase text-primary">
-              {mineOnly ? "Sua biblioteca" : "Descubra sua próxima história"}
-            </p>
-            <h1 className="truncate font-display text-3xl sm:text-4xl">Personagens</h1>
-          </div>
-          <div className="flex shrink-0 items-center gap-1">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="rounded-full"
-              aria-label="Buscar personagens"
-              aria-expanded={searchOpen}
-              onClick={() => {
-                if (searchOpen) {
-                  setSearch("");
-                  setPage(1);
-                }
-                setSearchOpen(!searchOpen);
+    <div className="editorial-landscape min-h-full">
+      <div className="mx-auto max-w-7xl px-3 pb-10 pt-5 sm:px-7 sm:pt-9 xl:px-9">
+        <h1 className="editorial-heading mb-6 text-4xl sm:text-5xl">
+          {mineOnly ? "Personagens" : "Início"}
+        </h1>
+        <div className="flex flex-wrap items-center gap-3 sm:flex-nowrap">
+          <label className="relative min-w-0 flex-1">
+            <span className="sr-only">Buscar por nome, gênero ou tema</span>
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-muted-foreground" />
+            <input
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setPage(1);
               }}
-            >
-              <Search />
-            </Button>
-            <Button asChild size="icon" className="rounded-full" aria-label="Criar personagem">
-              <Link to="/characters/new">
-                <Plus />
-              </Link>
-            </Button>
-          </div>
-        </div>
-
-        {searchOpen && (
-          <div className="mt-4 px-1">
-            <label className="relative block">
-              <span className="sr-only">Buscar por nome, gênero ou tema</span>
-              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <input
-                autoFocus
-                value={search}
-                onChange={(event) => {
-                  setSearch(event.target.value);
-                  setPage(1);
-                }}
-                placeholder="Buscar personagens"
-                className="h-11 w-full rounded-md border border-input bg-card pl-10 pr-4 text-sm outline-none transition focus:border-primary focus:ring-1 focus:ring-primary"
-              />
-            </label>
-          </div>
-        )}
-
-        {!mineOnly && featured && (
-          <section className="mt-7">
-            <div className="mb-3 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-1">
-              <h2 className="truncate text-sm font-semibold">
-                {recents.length ? "Continue sua história" : "Seu personagem"}
-              </h2>
-              <span className="text-xs text-muted-foreground">Seus personagens</span>
-            </div>
-            <Link
-              to="/chat/$id"
-              params={{ id: featured.id }}
-              className="grid grid-cols-[5.5rem_minmax(0,1fr)_auto] items-center gap-3 overflow-hidden rounded-lg border border-border bg-card p-2 transition-colors hover:border-primary/60"
-            >
-              <CharacterImage
-                character={featured}
-                eager
-                className="aspect-square size-[5.5rem] rounded-md"
-              />
-              <div className="min-w-0">
-                <h3 className="truncate font-semibold">{featured.name}</h3>
-                <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-muted-foreground">
-                  {featured.opening_scene || featured.description}
-                </p>
-              </div>
-              <span className="pr-2 text-xl text-primary" aria-hidden="true">
-                →
-              </span>
+              placeholder="Buscar personagens"
+              className="h-11 w-full rounded-full border border-input bg-card/85 pl-10 pr-4 text-sm outline-none transition focus:border-primary focus:ring-1 focus:ring-primary"
+            />
+          </label>
+          <Button asChild className="editorial-action h-11 shrink-0" aria-label="Criar personagem">
+            <Link to="/characters/new">
+              <Plus /> <span className="hidden sm:inline">Novo personagem</span>
+              <span className="sm:hidden">Novo</span>
             </Link>
+          </Button>
+        </div>
+        {!mineOnly && (
+          <section className="mt-7">
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <h2 className="editorial-heading text-2xl sm:text-3xl">Continue sua história</h2>
+              <Link to="/my-stories" className="shrink-0 text-xs text-primary underline">
+                Ver todas
+              </Link>
+            </div>
+            <ChatRail userId={user.id} editorial limit={2} />
           </section>
         )}
 
+        <h2 className="editorial-heading mt-8 text-2xl sm:text-3xl">
+          {mineOnly || activeTab === "mine"
+            ? "Seus personagens"
+            : activeTab === "recent"
+              ? "Personagens recentes"
+              : "Personagens"}
+        </h2>
         {!mineOnly && (
           <nav
-            className="mt-8 flex gap-6 overflow-x-auto border-b border-border px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="mt-2 flex gap-6 overflow-x-auto border-b border-border px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             aria-label="Filtros do catálogo"
           >
             <Tab
@@ -187,7 +146,7 @@ export function Catalog({ mineOnly = false }: { mineOnly?: boolean }) {
           </div>
         ) : visible.length > 0 ? (
           <>
-            <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
+            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4">
               {visible.slice(0, page * 24).map((character) => (
                 <CharacterCard
                   key={character.id}
@@ -316,12 +275,11 @@ const CharacterCard = memo(function CharacterCard({
     }
   };
   return (
-    <article className="group relative aspect-[3/4] min-w-0 overflow-hidden rounded-md bg-card">
+    <article className="editorial-frame group relative min-w-0 overflow-hidden bg-card">
       <CharacterImage
         character={character}
-        className="absolute inset-0 size-full transition duration-500 group-hover:scale-105"
+        className="aspect-[3/4] w-full transition duration-300 motion-safe:group-hover:scale-[1.025]"
       />
-      <div className="absolute inset-0 bg-gradient-to-t from-background via-background/15 to-transparent" />
       <Link
         to="/chat/$id"
         params={{ id: character.id }}
@@ -340,19 +298,15 @@ const CharacterCard = memo(function CharacterCard({
           <Trash2 className="size-4" />
         </button>
       )}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 p-3 sm:p-4">
-        <div className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase text-primary">
-          <Sparkles className="size-3" /> {character.tags[0] || character.gender || "História"}
-        </div>
-        <h2 className="truncate text-base font-bold sm:text-lg">{character.name}</h2>
-        <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-foreground/75 sm:text-sm">
+      <div className="pointer-events-none relative border-t border-border bg-card px-2 py-3 text-center">
+        <h2 className="truncate font-display text-lg sm:text-xl">{character.name}</h2>
+        <span aria-hidden="true" className="block text-xs text-primary">
+          ─ ✦ ─
+        </span>
+        <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
           {character.description}
         </p>
-        {editable && (
-          <span className="mt-2 inline-block text-[10px] font-semibold uppercase text-primary">
-            Criado por você
-          </span>
-        )}
+        {editable && <span className="mt-1 block text-[10px] text-primary">Criado por você</span>}
       </div>
     </article>
   );

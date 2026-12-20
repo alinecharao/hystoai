@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { CircleUserRound } from "lucide-react";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -98,6 +98,9 @@ function ProfilePage() {
         <h1 className="font-display text-3xl">Perfil</h1>
         <p className="text-sm text-muted-foreground">Informações da sua conta Hysto.</p>
       </div>
+      <Button asChild variant="outline" className="md:hidden">
+        <Link to="/personas">Minhas personas</Link>
+      </Button>
       <section className="rounded-xl border bg-card p-6">
         <CircleUserRound className="mb-4 size-9 text-primary" />
         <p className="text-xs text-muted-foreground">E-mail</p>

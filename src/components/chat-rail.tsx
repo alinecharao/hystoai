@@ -1,6 +1,6 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { MessageCircleMore } from "lucide-react";
+import { BookOpen, MessageCircleMore, Play } from "lucide-react";
 import { useMemo } from "react";
 import { charactersQuery } from "@/lib/characters";
 import {
@@ -18,7 +18,17 @@ import { recentCharactersQuery } from "@/lib/recent-characters";
 
 export const chatRailModeEnabled = import.meta.env["VITE_HYSTO_MULTI_STORIES"] === "true";
 
-export function ChatRail({ userId, horizontal = false }: { userId: string; horizontal?: boolean }) {
+export function ChatRail({
+  userId,
+  horizontal = false,
+  editorial = false,
+  limit,
+}: {
+  userId: string;
+  horizontal?: boolean;
+  editorial?: boolean;
+  limit?: number;
+}) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const {
     data: characters = [],
@@ -91,6 +101,42 @@ export function ChatRail({ userId, horizontal = false }: { userId: string; horiz
     target.kind === "library"
       ? "Abrir biblioteca e criar outra história"
       : "Escolher personagem para conversar";
+
+  if (editorial) {
+    return (
+      <nav
+        aria-label="Todas as conversas"
+        className={
+          limit
+            ? "flex gap-3 overflow-x-auto p-1 -m-1 snap-x snap-mandatory lg:grid lg:grid-cols-2 lg:overflow-visible [&>a]:snap-start [&>a]:w-full [&>a]:shrink-0"
+            : "grid gap-3 lg:grid-cols-2"
+        }
+      >
+        {items.slice(0, limit).map((item) => (
+          <EditorialStoryLink key={item.id} item={item} />
+        ))}
+        {loading && !items.length && (
+          <p role="status" className="text-sm text-muted-foreground">
+            Carregando histórias…
+          </p>
+        )}
+        {error && (
+          <button
+            type="button"
+            className="text-left text-sm text-primary underline"
+            onClick={() => void (chatRailModeEnabled ? refreshStories() : refreshLegacy())}
+          >
+            Recarregar conversas
+          </button>
+        )}
+        {!loading && !error && !items.length && (
+          <p className="text-sm text-muted-foreground">
+            Suas histórias aparecerão aqui quando você começar uma conversa.
+          </p>
+        )}
+      </nav>
+    );
+  }
 
   const railClasses = horizontal
     ? "flex h-12 min-w-0 w-full items-center gap-2 rounded-[1.5rem] border border-border/65 bg-card/40 px-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
@@ -230,6 +276,60 @@ function ChatRailLink({
       aria-label={`Abrir conversa: ${title}`}
       aria-current={active ? "page" : undefined}
       className={className}
+    >
+      {content}
+    </Link>
+  );
+}
+
+function EditorialStoryLink({ item }: { item: ChatRailItem }) {
+  const image = useCharacterImage({ image_url: item.imageUrl, name: item.characterName });
+  const title = item.storyTitle || item.characterName;
+  const className =
+    "editorial-frame flex min-w-0 items-center gap-3 bg-card/90 p-2.5 transition-colors hover:bg-accent/70 sm:gap-4";
+  const content = (
+    <>
+      {image ? (
+        <img
+          src={image}
+          alt=""
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          className="size-20 shrink-0 rounded-md object-cover object-top sm:size-24"
+        />
+      ) : (
+        <div className="grid size-20 shrink-0 place-items-center rounded-md bg-secondary text-3xl sm:size-24">
+          {item.avatar || "✦"}
+        </div>
+      )}
+      <div className="min-w-0 flex-1">
+        <h3 className="break-words font-display text-lg leading-tight sm:text-xl">{title}</h3>
+        {item.storyTitle && (
+          <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">
+            <BookOpen className="size-4 shrink-0" /> {item.characterName}
+          </p>
+        )}
+        <span className="mt-2 inline-flex items-center gap-1.5 rounded-md border border-primary/70 px-2.5 py-1 text-xs text-primary">
+          <Play className="size-3" /> Continuar
+        </span>
+      </div>
+    </>
+  );
+  return item.mode === "story" ? (
+    <Link
+      to="/stories/$storyId"
+      params={{ storyId: item.id }}
+      className={className}
+      aria-label={`Abrir conversa: ${item.characterName} — ${title}`}
+    >
+      {content}
+    </Link>
+  ) : (
+    <Link
+      to="/chat/$id"
+      params={{ id: item.characterId }}
+      className={className}
+      aria-label={`Abrir conversa: ${item.characterName}`}
     >
       {content}
     </Link>
