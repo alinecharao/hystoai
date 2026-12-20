@@ -10,6 +10,7 @@ on:
       - "supabase/migrations/20261220_legacy_memory_and_account_backup.sql"
       - "supabase/migrations/20261221_security_hardening.sql"
       - "supabase/migrations/20261222_performance_reads.sql"
+      - "supabase/migrations/20261223_persona_atomic_save.sql"
       - "supabase/verification/**"
       - ".github/workflows/story-isolation-db.yml"
   push:
@@ -23,6 +24,7 @@ on:
       - "supabase/migrations/20261220_legacy_memory_and_account_backup.sql"
       - "supabase/migrations/20261221_security_hardening.sql"
       - "supabase/migrations/20261222_performance_reads.sql"
+      - "supabase/migrations/20261223_persona_atomic_save.sql"
       - "supabase/verification/**"
       - ".github/workflows/story-isolation-db.yml"
   workflow_dispatch:
@@ -89,3 +91,4 @@ jobs:
           psql -X -d hysto_fresh -v ON_ERROR_STOP=1 -f supabase/verification/20261220_legacy_memory_account_backup_smoke.sql
           psql -X -d hysto_fresh -v ON_ERROR_STOP=1 -f supabase/verification/20261221_security_hardening_smoke.sql
           psql -X -d hysto_fresh -v ON_ERROR_STOP=1 -f supabase/verification/20261222_performance_reads_smoke.sql
+          psql -X -d hysto_fresh -v ON_ERROR_STOP=1 -f supabase/verification/20261223_persona_atomic_save_smoke.sql

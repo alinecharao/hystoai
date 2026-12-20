@@ -1,6 +1,6 @@
-import { portraitReference, usePrivatePortrait } from "@/lib/private-portraits";
-import { useRef, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { usePrivatePortrait } from "@/lib/private-portraits";
+import { useEffect, useRef, useState } from "react";
+import { isPortraitFile, saveWithPortrait } from "@/lib/portrait-save";
 import type { Character } from "@/lib/characters";
 
 const EMOJIS = ["🙂", "😎", "🤖", "👻", "🦊", "🐉", "🧛", "🧚", "👑", "🎭", "🌸", "⚔️", "🔮", "🐱", "🚀", "💀"];
@@ -36,9 +36,11 @@ export function CharacterForm({
     background: initial?.background ?? "",
   });
   const image=usePrivatePortrait(v.image_url,"character-photos");
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
   const [tagDraft, setTagDraft] = useState("");
   const [busy, setBusy] = useState(false);
-  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -57,32 +59,19 @@ export function CharacterForm({
     setTagDraft("");
   }
 
-  async function uploadPhoto(file: File) {
-    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024) {
+  function selectPhoto(file: File) {
+    if (!isPortraitFile(file)) {
       setError("Escolha uma imagem JPG, PNG ou WebP com até 5 MB.");
       return;
     }
-    setUploading(true);
     setError(null);
-    let uploadedPath: string | null = null;
-    try {
-      const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
-      const path = `${userId}/${crypto.randomUUID()}.${ext}`;
-      const { error: upErr } = await supabase.storage
-        .from("character-photos")
-        .upload(path, file, { upsert: false, contentType: file.type });
-      if (upErr) throw upErr;
-      uploadedPath = path;
-      setV((prev) => ({ ...prev, image_url: portraitReference("character-photos",path) }));
-    } catch (err) {
-      if (uploadedPath) {
-        try { await supabase.storage.from("character-photos").remove([uploadedPath]); }
-        catch { console.warn("character_photo_cleanup_failed"); }
-      }
-      setError(err instanceof Error ? err.message : "Não foi possível enviar a foto.");
-    } finally {
-      setUploading(false);
-    }
+    setPhotoFile(file);
+    setPreview(URL.createObjectURL(file));
+  }
+
+  function clearSelection() {
+    setPhotoFile(null);
+    setPreview(null);
   }
 
   return (
@@ -90,12 +79,15 @@ export function CharacterForm({
       className="space-y-7"
       onSubmit={async (e) => {
         e.preventDefault();
-        if (busy || uploading) return;
+        if (busy) return;
         if (!v.name.trim()) return setError("Dê um nome ao personagem.");
         setBusy(true);
         setError(null);
         try {
-          await onSubmit(v);
+          await saveWithPortrait(photoFile, v.image_url, userId, "character-photos", (reference) =>
+            onSubmit({ ...v, image_url: reference }),
+          );
+          clearSelection();
         } catch (err) {
           setError(err instanceof Error ? err.message : "Erro ao salvar.");
         } finally {
@@ -107,8 +99,8 @@ export function CharacterForm({
         <label className="block text-sm font-medium">Foto</label>
         <div className="flex items-start gap-4">
           <div className="flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-border bg-secondary text-4xl">
-            {image ? (
-              <img referrerPolicy="no-referrer" src={image} alt="Foto do personagem" className="size-full object-cover" />
+            {(preview || image) ? (
+              <img referrerPolicy="no-referrer" src={preview || image} alt="Foto do personagem" className="size-full object-cover" />
             ) : (
               v.avatar
             )}
@@ -118,15 +110,16 @@ export function CharacterForm({
               <button
                 type="button"
                 onClick={() => fileRef.current?.click()}
-                disabled={uploading}
+                disabled={busy}
                 className="rounded-full border border-border px-4 py-1.5 text-xs hover:border-primary disabled:opacity-50"
               >
-                {uploading ? "Enviando..." : "Enviar imagem"}
+                Selecionar imagem
               </button>
-              {v.image_url && (
+              {(photoFile || v.image_url) && (
                 <button
                   type="button"
-                  onClick={() => setV((prev) => ({ ...prev, image_url: "" }))}
+                  disabled={busy}
+                  onClick={() => { clearSelection(); setV((prev) => ({ ...prev, image_url: "" })); }}
                   className="rounded-full border border-border px-4 py-1.5 text-xs text-destructive hover:border-destructive"
                 >
                   Remover foto
@@ -136,23 +129,25 @@ export function CharacterForm({
             <input
               ref={fileRef}
               type="file"
-              accept="image/*"
+              accept="image/jpeg,image/png,image/webp"
+              disabled={busy}
               className="hidden"
               onChange={(e) => {
                 const f = e.target.files?.[0];
-                if (f) void uploadPhoto(f);
+                if (f) selectPhoto(f);
                 e.target.value = "";
               }}
             />
             <input
               className={field}
               value={v.image_url}
-              onChange={set("image_url")}
+              disabled={busy}
+              onChange={(e) => { clearSelection(); set("image_url")(e); }}
               placeholder="ou cole o link de uma imagem (https://...)"
             />
           </div>
         </div>
-        <p className="text-xs text-muted-foreground">Links externos podem revelar sua conexão ao serviço da imagem. O envio de arquivo é privado.</p>
+        <p className="text-xs text-muted-foreground">Links externos podem revelar sua conexão ao serviço da imagem. O arquivo é enviado de forma privada somente ao salvar.</p>
         <div>
           <p className="mb-2 text-xs text-muted-foreground">Sem foto? Escolha um emoji.</p>
           <div className="flex flex-wrap gap-2">
@@ -260,7 +255,7 @@ export function CharacterForm({
       {error && <p className="text-sm text-destructive">{error}</p>}
       <div className="flex items-center justify-between">
         <button
-          disabled={busy || uploading}
+          disabled={busy}
           className="rounded-full bg-primary px-6 py-2.5 text-sm font-semibold text-primary-foreground disabled:opacity-50"
         >
           {busy ? "Salvando..." : submitLabel}
@@ -268,6 +263,7 @@ export function CharacterForm({
         {onDelete && (
           <button
             type="button"
+            disabled={busy}
             onClick={async () => {
               if (confirm("Excluir este personagem e toda a conversa?")) await onDelete();
             }}

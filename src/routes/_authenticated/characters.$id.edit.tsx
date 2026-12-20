@@ -38,7 +38,7 @@ function EditCharacter() {
           userId={user.id}
 
           onSubmit={async (v) => {
-            const { error } = await supabase.from("characters").update(v).eq("id", id).eq("user_id",user.id);
+            const { error } = await supabase.from("characters").update(v).eq("id", id).eq("user_id",user.id).select("id").single();
             if (error) throw error;
             await qc.invalidateQueries({ queryKey: ["characters"] });
             await qc.invalidateQueries({ queryKey: ["character", id] });

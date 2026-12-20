@@ -30,4 +30,5 @@ insert into storage.buckets (id, name, public) values ('character-photos', 'char
 \ir ../migrations/20261220_legacy_memory_and_account_backup.sql
 \ir ../migrations/20261221_security_hardening.sql
 \ir ../migrations/20261222_performance_reads.sql
+\ir ../migrations/20261223_persona_atomic_save.sql
 \ir 20261113_story_cutover_readiness.sql

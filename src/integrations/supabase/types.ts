@@ -566,6 +566,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      save_persona_atomic: {
+        Args: { p_id: string | null; p_data: Json }
+        Returns: string
+      }
       append_chat_user_message: {
         Args: {
           p_character_id: string

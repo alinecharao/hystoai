@@ -1,4 +1,5 @@
-import { portraitReference, usePrivatePortrait } from "@/lib/private-portraits";
+import { isPortraitFile, saveWithPortrait } from "@/lib/portrait-save";
+import { usePrivatePortrait } from "@/lib/private-portraits";
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { Plus, Pencil, Trash2, UserRound } from "lucide-react";
@@ -79,70 +80,31 @@ function PersonasPage() {
       setFormError("Informe uma idade válida entre 1 e 120 anos.");
       return;
     }
-    if (photoFile && (!["image/jpeg", "image/png", "image/webp"].includes(photoFile.type) || photoFile.size > 5 * 1024 * 1024)) {
+    if (photoFile && !isPortraitFile(photoFile)) {
       setFormError("Escolha uma foto JPG, PNG ou WebP com até 5 MB.");
       return;
     }
 
     setSaving(true);
-    let uploadedPath: string | null = null;
-    let saved = false;
-    let clearedOldDefault = false;
-    const previousDefault = isDefault ? items.find((persona) => persona.is_default && persona.id !== editing) : null;
-
     try {
-      let resolvedPhotoUrl = photoUrl.trim();
-      if (photoFile) {
-        const extension = photoFile.type === "image/png" ? "png" : photoFile.type === "image/webp" ? "webp" : "jpg";
-        const path = user.id + "/" + crypto.randomUUID() + "." + extension;
-        const { error: uploadError } = await supabase.storage.from("persona-photos")
-          .upload(path, photoFile, { contentType: photoFile.type, upsert: false });
-        if (uploadError) throw new Error("Falha no upload da foto: " + uploadError.message);
-        uploadedPath = path;
-        resolvedPhotoUrl = portraitReference("persona-photos",path);
-      }
-
-      const payload = {
-        name: name.trim(), description: roleDescription.trim(), photo_url: resolvedPhotoUrl,
-        gender: gender.trim(), age: parsedAge, role_description: roleDescription.trim(),
-        likes: likes.trim(), dislikes: dislikes.trim(), boundaries: boundaries.trim(),
-        is_default: isDefault, user_id: user.id,
-      };
-
-      if (previousDefault) {
-        const { error: unsetError } = await supabase.from("personas")
-          .update({ is_default: false } as never).eq("id", previousDefault.id).eq("user_id", user.id);
-        if (unsetError) throw unsetError;
-        clearedOldDefault = true;
-      }
-      const query = editing
-        ? supabase.from("personas").update(payload as never).eq("id", editing).eq("user_id", user.id)
-        : supabase.from("personas").insert(payload as never);
-      const { error: saveError } = await query;
-      if (saveError) throw saveError;
-      saved = true;
+      await saveWithPortrait(photoFile, photoUrl.trim(), user.id, "persona-photos", async (reference) => {
+        const payload = {
+          name: name.trim(), description: roleDescription.trim(), photo_url: reference,
+          gender: gender.trim(), age: parsedAge, role_description: roleDescription.trim(),
+          likes: likes.trim(), dislikes: dislikes.trim(), boundaries: boundaries.trim(),
+          is_default: isDefault,
+        };
+        const { data, error } = await supabase.rpc("save_persona_atomic", { p_id: editing, p_data: payload });
+        if (error) throw error;
+        if (!data) throw new Error("Não foi possível confirmar a gravação da persona.");
+      });
       setOpen(false);
       setPhotoFile(null);
       setPhotoPreview(null);
       await reload();
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Falha de conexão ao salvar a persona.";
-      let restoreError = "";
-      // A failed save must not silently discard the previous default persona.
-      if (!saved && clearedOldDefault && previousDefault) {
-        try {
-          const { error: rollbackError } = await supabase.from("personas")
-            .update({ is_default: true } as never).eq("id", previousDefault.id).eq("user_id", user.id);
-          if (rollbackError) restoreError = " Não foi possível restaurar a persona padrão anterior.";
-        } catch {
-          restoreError = " Não foi possível restaurar a persona padrão anterior.";
-        }
-      }
-      if (!saved && uploadedPath) {
-        try { await supabase.storage.from("persona-photos").remove([uploadedPath]); }
-        catch { console.warn("persona_photo_cleanup_failed"); }
-      }
-      setFormError("Não foi possível salvar a persona. " + message + restoreError);
+      const message = error instanceof Error ? error.message : "Não foi possível confirmar a gravação. Atualize a página antes de tentar novamente.";
+      setFormError("Não foi possível salvar a persona. " + message);
     } finally {
       setSaving(false);
     }
@@ -179,6 +141,7 @@ function PersonasPage() {
         )}
       </main>
       <Dialog open={open} onOpenChange={(next) => {
+        if (saving && !next) return;
         setOpen(next);
         if (!next) { setPhotoFile(null); setPhotoPreview(null); }
       }}>
@@ -190,12 +153,12 @@ function PersonasPage() {
             <Input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => {
               const file = e.target.files?.[0];
               if (!file) return;
-              if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024) {
-                setError("Escolha uma imagem JPG, PNG ou WebP de até 5 MB.");
+              if (!isPortraitFile(file)) {
+                setFormError("Escolha uma imagem JPG, PNG ou WebP de até 5 MB.");
                 e.target.value = "";
                 return;
               }
-              setError("");
+              setFormError("");
               setPhotoFile(file);
               setPhotoPreview(URL.createObjectURL(file));
             }} />
