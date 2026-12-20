@@ -9,6 +9,7 @@ export type ExportCheckpoint = {
   scene: string;
   known_facts: string;
   last_processed_message_id: string | null;
+  source_version_id?: string | null;
   updated_at: string;
 };
 export type StoryExport = {
@@ -64,7 +65,7 @@ export async function readStoryExport(
   }
   const memoryTable = storyId ? "story_memory_checkpoints" : "story_memories";
   let memoryQuery = supabase.from(memoryTable)
-    .select("summary, scene, known_facts, last_processed_message_id, updated_at")
+    .select("*")
     .eq("user_id", userId).eq("character_id", character.id);
   memoryQuery = scopeConversation(memoryQuery, readStoryId);
   const { data: memoryCheckpoint, error: memoryError } = await memoryQuery.maybeSingle();
@@ -99,9 +100,12 @@ export async function readStoryExport(
     curatedNotes = data ?? [];
   }
   const checkpointIndex = messages.findIndex(m => m.id === memoryCheckpoint?.last_processed_message_id && m.role === "assistant");
-  const validCheckpoint = checkpointIndex >= 0 && !assistantVersions.some(v => v.assistant_message_id === memoryCheckpoint?.last_processed_message_id && v.is_selected);
+  const activeVersionId = assistantVersions.find(v => v.assistant_message_id === memoryCheckpoint?.last_processed_message_id && v.is_selected)?.id ?? null;
+  const validCheckpoint = checkpointIndex >= 0 && activeVersionId === (memoryCheckpoint && "source_version_id" in memoryCheckpoint ? memoryCheckpoint.source_version_id : null);
   const safeCheckpoint = validCheckpoint && memoryCheckpoint
-    ? { ...memoryCheckpoint, scene: checkpointIndex === messages.length - 1 ? memoryCheckpoint.scene : "" }
+    ? { summary: memoryCheckpoint.summary, known_facts: memoryCheckpoint.known_facts, last_processed_message_id: memoryCheckpoint.last_processed_message_id,
+      updated_at: memoryCheckpoint.updated_at, source_version_id: activeVersionId,
+      scene: checkpointIndex === messages.length - 1 ? memoryCheckpoint.scene : "" }
     : null;
   return {
     schema: "hysto-story-export-v2",

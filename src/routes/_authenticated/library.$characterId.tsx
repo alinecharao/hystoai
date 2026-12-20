@@ -1,12 +1,13 @@
 import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { BookOpen, Plus, Archive, Pencil, ArrowLeft, RotateCcw } from "lucide-react";
-import { useState } from "react";
+import { BookOpen, Plus, Archive, Pencil, ArrowLeft, RotateCcw, Upload } from "lucide-react";
+import { useRef, useState } from "react";
 import { characterQuery } from "@/lib/characters";
 import { createIndependentStory, storiesForCharacterQuery, type Story } from "@/lib/stories";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { inspectStoryExport, MAX_RESTORE_FILE_BYTES } from "@/lib/story-restore";
 
 export const Route = createFileRoute("/_authenticated/library/$characterId")({
   loader: async ({ context, params }) => {
@@ -33,7 +34,40 @@ function LibraryPage() {
   const [renameText,setRenameText] = useState("");
   const [showArchived,setShowArchived] = useState(false);
   const [error,setError] = useState<string | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [restore, setRestore] = useState<(ReturnType<typeof inspectStoryExport> & { requestId: string }) | null>(null);
+  const [restoreTitle, setRestoreTitle] = useState("");
   const refresh=()=>qc.invalidateQueries({queryKey:["stories",user.id,characterId]});
+
+  async function chooseExport(file: File | undefined) {
+    if (!file || saving) return;
+    setError(null); setRestore(null);
+    try {
+      if (file.size > MAX_RESTORE_FILE_BYTES) throw new Error("O arquivo excede 10 MB.");
+      const parsed = inspectStoryExport(JSON.parse(await file.text()), characterId);
+      setRestore({ ...parsed, requestId: crypto.randomUUID() });
+      setRestoreTitle(parsed.title);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Não foi possível ler o arquivo.");
+    } finally { if (fileInput.current) fileInput.current.value = ""; }
+  }
+
+  async function restoreStory() {
+    if (!restore || saving || !restoreTitle.trim()) return;
+    setSaving(true); setError(null);
+    try {
+      const { data, error } = await supabase.rpc("restore_story_export", {
+        p_character_id: characterId, p_title: restoreTitle.trim(),
+        p_snapshot: restore.snapshot, p_request_id: restore.requestId,
+      });
+      if (error || !data) throw new Error("Não foi possível importar. Confira a integridade do arquivo e a atualização do banco. Nenhuma história existente é substituída.");
+      await Promise.all([refresh(), qc.invalidateQueries({ queryKey: ["chat-rail-stories", user.id] })]);
+      setRestore(null);
+      navigate({ to: "/stories/$storyId", params: { storyId: data } });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Não foi possível concluir a importação.");
+    } finally { setSaving(false); }
+  }
 
   async function createStory() {
     if(saving)return;
@@ -84,9 +118,15 @@ function LibraryPage() {
             Sua conversa original permanece preservada.
           </p>
         </div>
-        <Button onClick={()=>setCreating(value=>!value)} variant="outline">
-          <Plus className="size-4"/> Nova história
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={()=>setCreating(value=>!value)} variant="outline" disabled={saving}>
+            <Plus className="size-4"/> Nova história
+          </Button>
+          <Button variant="outline" disabled={saving} onClick={()=>fileInput.current?.click()}>
+            <Upload className="size-4"/> Importar JSON
+          </Button>
+          <input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={event=>void chooseExport(event.target.files?.[0])}/>
+        </div>
       </div>
 
       {creating && (
@@ -102,6 +142,18 @@ function LibraryPage() {
           <p className="mt-2 text-xs text-muted-foreground">
             Não copia mensagens nem memórias de outra narrativa.
           </p>
+        </div>
+      )}
+      {restore && (
+        <div className="mt-5 space-y-3 rounded-xl border border-primary/30 bg-card p-4">
+          <p className="text-sm font-semibold">Importar como nova história</p>
+          <p className="text-sm text-muted-foreground">{restore.counts.messages} mensagens, {restore.counts.versions} versões e {restore.counts.notes} notas. Nenhuma conversa existente será substituída. Personas e preferências não fazem parte deste arquivo.</p>
+          <label htmlFor="restore-title" className="text-sm font-medium">Título</label>
+          <Input id="restore-title" maxLength={100} value={restoreTitle} onChange={event=>setRestoreTitle(event.target.value)} disabled={saving}/>
+          <div className="flex gap-2">
+            <Button disabled={saving || !restoreTitle.trim()} onClick={()=>void restoreStory()}>{saving ? "Importando..." : "Confirmar importação"}</Button>
+            <Button variant="ghost" disabled={saving} onClick={()=>setRestore(null)}>Cancelar</Button>
+          </div>
         </div>
       )}
       {error && <p role="alert" className="mt-4 text-sm text-destructive">{error}</p>}

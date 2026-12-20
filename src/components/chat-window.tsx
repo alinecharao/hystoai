@@ -92,7 +92,7 @@ export function ChatWindow({ character, story, stored, user }: {
   const recoveryEnabled = chatFeatureFlags?.recovery ?? false;
   const { data: responseVersions = [] } = useQuery({
     queryKey: versionsKey,
-    enabled: responseVersionsEnabled,
+    enabled: Boolean(storyId) || responseVersionsEnabled,
     queryFn: async (): Promise<AssistantVersion[]> => {
       // Read only alternatives for messages in the current chat window.
       // Avoid transferring every long-form reply of an old story on mobile.
@@ -354,7 +354,7 @@ export function ChatWindow({ character, story, stored, user }: {
       if (error) throw error;
       const pageResult = historyPageRows(data ?? []);
       let pageRows = pageResult.rows;
-      if (responseVersionsEnabled) {
+      if (storyId || responseVersionsEnabled) {
         const assistantIds = pageRows.filter((item) => item.role === "assistant").map((item) => item.id);
         if (assistantIds.length > 0) {
           const { data: selected, error: selectionError } = await scopeConversation(supabase.from("assistant_response_versions")
@@ -454,6 +454,7 @@ export function ChatWindow({ character, story, stored, user }: {
       const [fresh] = await Promise.all([
         qc.fetchQuery(messageQuery),
         qc.invalidateQueries({ queryKey: versionsKey }),
+        qc.invalidateQueries({ queryKey: ["story-memory", character.id, user.id] }),
         qc.invalidateQueries({ queryKey: [story ? "chat-rail-stories" : "chat-rail-legacy", user.id] }),
       ]);
       if (failedTurn) {
@@ -777,7 +778,7 @@ export function ChatWindow({ character, story, stored, user }: {
           });
       if (selectError) throw selectError;
       if (!selected) throw new Error("A história avançou ou uma geração está em andamento. Atualize a conversa.");
-      await qc.invalidateQueries({ queryKey: versionsKey });
+      await Promise.all([qc.invalidateQueries({ queryKey: versionsKey }), qc.invalidateQueries({ queryKey: ["story-memory", character.id, user.id] })]);
     } catch (error) {
       alert(error instanceof Error ? error.message : "Não foi possível selecionar esta versão.");
     } finally {

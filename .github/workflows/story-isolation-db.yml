@@ -6,6 +6,7 @@ on:
       - "supabase/migrations/20261029_story_encryption_prepare.sql"
       - "supabase/migrations/20261031_visual_generation_quotas.sql"
       - "supabase/migrations/20261217_story_isolation_deletion_integrity.sql"
+      - "supabase/migrations/20261218_story_restore_and_memory.sql"
       - "supabase/verification/**"
       - ".github/workflows/story-isolation-db.yml"
   push:
@@ -15,6 +16,7 @@ on:
       - "supabase/migrations/20261029_story_encryption_prepare.sql"
       - "supabase/migrations/20261031_visual_generation_quotas.sql"
       - "supabase/migrations/20261217_story_isolation_deletion_integrity.sql"
+      - "supabase/migrations/20261218_story_restore_and_memory.sql"
       - "supabase/verification/**"
       - ".github/workflows/story-isolation-db.yml"
   workflow_dispatch:
@@ -62,10 +64,13 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261029_story_encryption_prepare.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261031_visual_generation_quotas.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261217_story_isolation_deletion_integrity.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261218_story_restore_and_memory.sql
       - name: Verify owner isolation, regeneration, clearing and legacy preservation
         run: psql -X -v ON_ERROR_STOP=1 -f supabase/verification/20261029_story_isolation_smoke.sql
       - name: Verify deletion, note reanchoring and summary invalidation
         run: psql -X -v ON_ERROR_STOP=1 -f supabase/verification/20261217_story_deletion_smoke.sql
+      - name: Verify atomic restore and snapshot memory
+        run: psql -X -v ON_ERROR_STOP=1 -f supabase/verification/20261218_story_restore_and_memory_smoke.sql
       - name: Verify encrypted storage access, origin and deletion cleanup
         run: psql -X -v ON_ERROR_STOP=1 -f supabase/verification/20261029_story_encryption_smoke.sql
       - name: Verify billable image budgets and replay prevention

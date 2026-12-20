@@ -15,6 +15,7 @@ type StoryMemoryRow = {
   scene: string;
   known_facts: string;
   last_processed_message_id: string | null;
+  source_version_id?: string | null;
   updated_at: string;
 };
 
@@ -61,7 +62,7 @@ export function StoryMemoryDialog({
     staleTime: 0,
     queryFn: async (): Promise<MemoryLookup> => {
       let query=supabase.from(storyId ? "story_memory_checkpoints" : "story_memories")
-        .select("summary, scene, known_facts, last_processed_message_id, updated_at")
+        .select("*")
         .eq("character_id",characterId).eq("user_id",userId);
       const readStoryId = storyId ?? await resolveLegacyStory(supabase, userId, characterId);
       query = scopeConversation(query, readStoryId);
@@ -77,7 +78,7 @@ export function StoryMemoryDialog({
       const {data:anchor,error:anchorError}=await anchorQuery.maybeSingle();
       if (anchorError) throw anchorError;
       if (anchor?.role !== "assistant") return { status: "checkpoint_missing", memory: null };
-      if (responseVersionsEnabled) {
+      if (storyId || responseVersionsEnabled) {
         let versionQuery=supabase.from("assistant_response_versions")
           .select("id").eq("assistant_message_id",anchor.id)
           .eq("user_id",userId).eq("character_id",characterId)
@@ -85,7 +86,7 @@ export function StoryMemoryDialog({
         versionQuery = scopeConversation(versionQuery, readStoryId);
         const {data:discardedOriginal,error:versionError}=await versionQuery.maybeSingle();
         if (versionError) throw versionError;
-        if (discardedOriginal) return { status: "alternative_selected", memory: null };
+        if ((discardedOriginal?.id ?? null) !== ("source_version_id" in data ? data.source_version_id : null)) return { status: "alternative_selected", memory: null };
       }
       return { status: classifyMemoryCheckpoint(true, data.last_processed_message_id, true, false), memory: data };
     },
@@ -96,9 +97,7 @@ export function StoryMemoryDialog({
   );
   const needsBootstrap = Boolean(lookup && lookup.status !== "ready");
   const generateMemory = async () => {
-    // /api/story-memory only supports legacy conversations. Never point a
-    // new story at its character-scoped endpoint or mix another story's facts.
-    if (storyId || creating || isFetching || latestSavedRole !== "assistant") return;
+    if (creating || isFetching || latestSavedRole !== "assistant") return;
     if (!window.confirm(
       "Criar memória a partir das últimas 36 mensagens? Em histórias maiores, o resumo será parcial e poderá consumir sua cota de IA. Nenhuma mensagem será apagada.",
     )) return;
@@ -110,7 +109,7 @@ export function StoryMemoryDialog({
       const response = await fetch("/api/story-memory", {
         method: "POST",
         headers: { Authorization: `Bearer ${session.session.access_token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ characterId }),
+        body: JSON.stringify({ characterId, ...(storyId ? { storyId } : {}) }),
       });
       const result = await response.json() as { ok?: boolean; error?: string; partial?: boolean };
       if (!response.ok || !result.ok) {
@@ -154,9 +153,8 @@ export function StoryMemoryDialog({
                   : "Ainda não existe um resumo de memória salvo para esta conversa. Recarregar não cria uma nova memória."}
             </p>
           )}
-          {storyId && !data && <p className="text-xs text-muted-foreground">Para esta história, use suas memórias escolhidas manualmente. O resumo automático ainda não está habilitado.</p>}
           {createError && <p role="alert" className="text-sm text-destructive">{createError}</p>}
-          {needsBootstrap && latestSavedRole !== "assistant" && !storyId && (
+          {needsBootstrap && latestSavedRole !== "assistant" && (
             <p className="text-xs text-muted-foreground">Conclua a mensagem pendente antes de criar a memória.</p>
           )}
           {!isPending && !error && data && (
@@ -176,7 +174,7 @@ export function StoryMemoryDialog({
           </div>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
-          {needsBootstrap && !storyId && (
+          {needsBootstrap && (
             <Button type="button" size="sm" disabled={creating || isFetching || latestSavedRole !== "assistant"}
               onClick={() => void generateMemory()}>
               <Brain className="size-4" /> {creating ? "Criando memória..." : "Gerar resumo com IA"}

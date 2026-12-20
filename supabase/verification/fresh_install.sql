@@ -26,4 +26,5 @@ insert into storage.buckets (id, name, public) values ('character-photos', 'char
 \ir ../migrations/20261029_story_encryption_prepare.sql
 \ir ../migrations/20261031_visual_generation_quotas.sql
 \ir ../migrations/20261217_story_isolation_deletion_integrity.sql
+\ir ../migrations/20261218_story_restore_and_memory.sql
 \ir 20261113_story_cutover_readiness.sql

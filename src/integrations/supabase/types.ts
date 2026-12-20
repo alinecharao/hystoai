@@ -417,6 +417,7 @@ export type Database = {
           character_id: string
           known_facts: string
           last_processed_message_id: string | null
+          source_version_id: string | null
           revision: number
           scene: string
           story_id: string
@@ -429,6 +430,7 @@ export type Database = {
           character_id: string
           known_facts?: string
           last_processed_message_id?: string | null
+          source_version_id?: string | null
           revision?: number
           scene?: string
           story_id: string
@@ -440,6 +442,7 @@ export type Database = {
           character_id?: string
           known_facts?: string
           last_processed_message_id?: string | null
+          source_version_id?: string | null
           revision?: number
           scene?: string
           story_id?: string
@@ -448,6 +451,13 @@ export type Database = {
           user_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "story_memory_checkpoints_source_version_id_fkey"
+            columns: ["source_version_id"]
+            isOneToOne: false
+            referencedRelation: "assistant_response_versions"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "story_memory_checkpoints_last_processed_message_id_fkey"
             columns: ["last_processed_message_id"]
@@ -591,6 +601,14 @@ export type Database = {
           p_summary: string
         }
         Returns: boolean
+      }
+      commit_story_memory_from_snapshot: {
+        Args: { p_story_id: string; p_message_ids: string[]; p_version_ids: string[]; p_summary: string; p_scene: string; p_known_facts: string }
+        Returns: boolean
+      }
+      restore_story_export: {
+        Args: { p_character_id: string; p_title: string; p_snapshot: Json; p_request_id: string }
+        Returns: string
       }
       commit_story_memory_checkpoint: {
         Args: {

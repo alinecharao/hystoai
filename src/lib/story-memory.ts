@@ -7,6 +7,7 @@ export type StoryMemorySnapshot = {
   scene: string;
   known_facts: string;
   last_processed_message_id?: string | null;
+  source_version_id?: string | null;
 };
 
 export type NarrativeTurn = {

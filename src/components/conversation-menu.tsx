@@ -311,7 +311,7 @@ export function ConversationMenu(props: Props) {
               </div>
             </div>
 
-            <p className="text-xs text-muted-foreground">A exportação JSON guarda seus dados, mas ainda não existe importação/restauração automática. As configurações alteram apenas as próximas respostas.</p>
+            <p className="text-xs text-muted-foreground">O JSON pode ser importado como nova história pela biblioteca de histórias independentes, se o banco estiver atualizado. Personas e preferências não são incluídas.</p>
           </section>
         )}
       </DialogContent>

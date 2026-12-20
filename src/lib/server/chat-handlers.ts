@@ -378,14 +378,16 @@ export function createChatHandlers(mode: ChatMode) {
         try {
           const { data, error } = await scopeConversation(supabase
             .from(storyId ? "story_memory_checkpoints" : "story_memories")
-            .select("summary, scene, known_facts, last_processed_message_id"), readStoryId)
+            .select("*"), readStoryId)
             .eq("user_id", userId)
             .eq("character_id", character.id)
             .maybeSingle();
           if (error) {
             console.warn("story_memory_read_unavailable", { code: error.code });
           } else if (data) {
-            storyMemory = data as StoryMemorySnapshot;
+            storyMemory = {summary: data.summary, scene: data.scene, known_facts: data.known_facts,
+              last_processed_message_id: data.last_processed_message_id,
+              source_version_id: "source_version_id" in data ? data.source_version_id : null};
           }
         } catch (error) {
           console.warn("story_memory_read_failed", error);
@@ -411,12 +413,13 @@ export function createChatHandlers(mode: ChatMode) {
         // In version mode, use the selected alternative for narrative continuity.
         // The immutable original message remains stored and available for selection.
         const selectedVersions = new Map<string, string>();
-        if (process.env["HYSTO_RESPONSE_VERSIONS"] === "true") {
+        const selectedVersionIds = new Map<string, string>();
+        if (storyId || process.env["HYSTO_RESPONSE_VERSIONS"] === "true") {
           const ids = (history ?? []).filter((item) => item.role === "assistant").map((item) => item.id);
           if (ids.length) {
             const { data: activeVersions, error: versionsError } = await scopeConversation(supabase
               .from("assistant_response_versions")
-              .select("assistant_message_id, content"), readStoryId)
+              .select("id, assistant_message_id, content"), readStoryId)
               .eq("user_id", userId)
               .eq("character_id", character.id)
               .eq("is_selected", true)
@@ -425,7 +428,7 @@ export function createChatHandlers(mode: ChatMode) {
               console.error("response_versions_read_failed", { code: versionsError.code });
               return json(503, "Não foi possível carregar a versão selecionada da história.");
             }
-            for (const item of activeVersions ?? []) selectedVersions.set(item.assistant_message_id, item.content);
+            for (const item of activeVersions ?? []) { selectedVersions.set(item.assistant_message_id, item.content); selectedVersionIds.set(item.assistant_message_id, item.id); }
           }
         }
         const full = [...(history ?? [])].reverse()
@@ -441,7 +444,7 @@ export function createChatHandlers(mode: ChatMode) {
         const markerIndex = full.findIndex((item) => item.id === checkpointId);
         let checkpointExists = markerIndex >= 0 && full[markerIndex]?.role === "assistant";
         let checkpointHasAlternative = Boolean(checkpointId && (
-          selectedVersions.has(checkpointId) ||
+          (selectedVersionIds.get(checkpointId) ?? null) !== (storyMemory?.source_version_id ?? null) ||
           (regenerating && checkpointId === body.regenerateMessageId)
         ));
         if (checkpointId && markerIndex < 0) {
@@ -456,7 +459,7 @@ export function createChatHandlers(mode: ChatMode) {
             console.warn("story_memory_checkpoint_read_failed", { code: anchorError.code });
           } else if (anchor?.role === "assistant") {
             checkpointExists = true;
-            if (process.env["HYSTO_RESPONSE_VERSIONS"] === "true") {
+            if (storyId || process.env["HYSTO_RESPONSE_VERSIONS"] === "true") {
               const { data: selectedAnchor, error: selectedAnchorError } = await scopeConversation(supabase
                 .from("assistant_response_versions")
                 .select("id"), readStoryId)
@@ -466,7 +469,7 @@ export function createChatHandlers(mode: ChatMode) {
                 .eq("is_selected", true)
                 .maybeSingle();
               // If selected version state cannot be validated, fail closed.
-              checkpointHasAlternative = Boolean(selectedAnchor) || Boolean(selectedAnchorError);
+              checkpointHasAlternative = Boolean(selectedAnchorError) || (selectedAnchor?.id ?? null) !== (storyMemory?.source_version_id ?? null) || (regenerating && checkpointId === body.regenerateMessageId);
             }
           }
         }
