@@ -14,7 +14,7 @@ const version = "99999999-9999-4999-8999-999999999999";
 const post=(body:unknown)=> (Route as unknown as {options:{server:{handlers:{POST:(input:{request:Request})=>Promise<Response>}}}}).options.server.handlers.POST({
   request:new Request("http://localhost/api/story-memory",{method:"POST",headers:{Authorization:"Bearer fake","Content-Type":"application/json"},body:JSON.stringify(body)})
 });
-function mockDb(owned = true) {
+function mockDb(owned = true, legacy = false) {
   const calls: { name: string; args: Record<string, unknown> }[] = [];
   const filtersSeen: Record<string, unknown>[] = [];
   const rows = [{ id: assistant, role: "assistant", content: "original descartado" }, { id:userTurn,role:"user",content:"fala" }];
@@ -29,7 +29,7 @@ function mockDb(owned = true) {
         is:()=>q,order:()=>q,limit:()=>q,in:()=>q,maybeSingle:()=>{single=true;return q},
         then(resolve:(value:unknown)=>void){
           filtersSeen.push({table,...filters});
-          const result=table==="stories"?(owned?[{id:story}]:[]):table==="messages"?rows:
+          const result=table==="stories"?(owned?[{id:legacy?character:story,is_legacy:legacy,archived_at:null}]:[]):table==="messages"?rows:
             table==="assistant_response_versions"?[{id:version,assistant_message_id:assistant,content:"versão escolhida"}]:[];
           resolve({data:single?result[0]??null:result,error:null});
         },
@@ -58,4 +58,13 @@ describe("independent manual summary",()=>{
     expect(calls[0]).toMatchObject({name:"commit_story_memory_from_snapshot",args:{p_story_id:story,p_message_ids:[assistant,userTurn],p_version_ids:[version]}});
     expect(filtersSeen.filter(f=>f["table"]!=="stories").every(f=>f["story_id"]===story&&f["user_id"]===user)).toBe(true);
   });
+});
+
+it("uses the version-aware legacy RPC with the same isolated snapshot",async()=>{
+  vi.stubEnv("HYSTO_MULTI_STORIES","false");vi.stubEnv("SUPABASE_URL","http://fake");vi.stubEnv("SUPABASE_PUBLISHABLE_KEY","fake");vi.stubEnv("GEMINI_API_KEY","fake");
+  const {calls}=mockDb(true,true);
+  state.generate.mockResolvedValue({text:JSON.stringify({summary:"resumo",scene:"cena",known_facts:"fatos"})});
+  expect((await post({characterId:character})).status).toBe(200);
+  expect(state.generate.mock.calls[0]?.[0].prompt).toContain("versão escolhida");
+  expect(calls[0]).toMatchObject({name:"commit_legacy_memory_from_snapshot",args:{p_story_id:character,p_message_ids:[assistant,userTurn],p_version_ids:[version]}});
 });

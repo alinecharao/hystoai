@@ -21,11 +21,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { supabase } from "@/integrations/supabase/client";
 import { activeChatTurnIds } from "@/lib/chat-validation";
+import { chatStorage, providerKey, personaKey, thoughtsKey, readPendingTurn, savePendingTurn, clearPendingTurn, type PendingTurn } from "@/lib/chat-local-storage";
 import { readDraft, saveDraft } from "@/lib/chat-drafts";
 import { responseVersionEntries } from "@/lib/response-version-history";
 import { historyPageRange, historyPageRows } from "@/lib/history-pagination";
 import { readStoryExport, saveStoryExportFile } from "@/lib/story-export";
-import { draftAfterFailedSubmission, latestPendingUserTurn, toPersistedChatMessages } from "@/lib/chat-reconciliation";
+import { latestPendingUserTurn, toPersistedChatMessages } from "@/lib/chat-reconciliation";
 import type { MemoryMessageSelection } from "@/components/curated-memory-panel";
 import {
   CHARACTER_KNOWLEDGE_LABELS, DEFAULT_CHARACTER_KNOWLEDGE_MODE,
@@ -92,7 +93,7 @@ export function ChatWindow({ character, story, stored, user }: {
   const recoveryEnabled = chatFeatureFlags?.recovery ?? false;
   const { data: responseVersions = [] } = useQuery({
     queryKey: versionsKey,
-    enabled: Boolean(storyId) || responseVersionsEnabled,
+    enabled: stored.some(item => item.role === "assistant"),
     queryFn: async (): Promise<AssistantVersion[]> => {
       // Read only alternatives for messages in the current chat window.
       // Avoid transferring every long-form reply of an old story on mobile.
@@ -162,17 +163,19 @@ export function ChatWindow({ character, story, stored, user }: {
   const [visualFrequency, setVisualFrequency] = useState<VisualFrequency>("normal");
   const [visualReady, setVisualReady] = useState(false);
   useEffect(() => {
-    const {mode,frequency}=readVisualPrefs(window.localStorage.getItem(visualStorageKey(user.id,conversationId)));
+    const {mode,frequency}=readVisualPrefs(chatStorage.getItem(visualStorageKey(user.id,conversationId)));
     setVisualMode(mode);setVisualFrequency(frequency);setVisualReady(true);
   }, [user.id,conversationId]);
   useEffect(() => {
     if(!visualReady)return;
-    window.localStorage.setItem(visualStorageKey(user.id,conversationId), JSON.stringify({mode:visualMode,frequency:visualFrequency}));
+    chatStorage.setItem(visualStorageKey(user.id,conversationId), JSON.stringify({mode:visualMode,frequency:visualFrequency}));
   },[user.id,conversationId,visualMode,visualFrequency,visualReady]);
 
   const openVisual=(type:VisualType,anchor:VisualAnchor|null)=>{
     setVisualType(type);setVisualAnchor(anchor);setVisualOpen(true);
   };
+  useEffect(() => { setShowThoughts(chatStorage.getItem(thoughtsKey(user.id,conversationId)) !== "false"); }, [user.id,conversationId]);
+  const changeThoughts = (value:boolean) => { setShowThoughts(value); chatStorage.setItem(thoughtsKey(user.id,conversationId),String(value)); };
   const [memorySelectedMessage, setMemorySelectedMessage] = useState<MemoryMessageSelection>(null);
   const [historyPage, setHistoryPage] = useState(0);
   const [historyRows, setHistoryRows] = useState<{ id: string; role: string; content: string }[]>([]);
@@ -206,43 +209,43 @@ export function ChatWindow({ character, story, stored, user }: {
   useEffect(() => {
     // Read first, then persist subsequent edits. The initial empty render
     // must not overwrite the draft before React applies the restored value.
-    setInput(readDraft(window.localStorage, user.id, conversationId));
+    setInput(readDraft(chatStorage, user.id, conversationId));
     setDraftLoaded(true);
   }, [user.id, conversationId]);
 
   useEffect(() => {
     if (!draftLoaded) return;
-    saveDraft(window.localStorage, user.id, conversationId, input);
+    saveDraft(chatStorage, user.id, conversationId, input);
   }, [input, user.id, conversationId, draftLoaded]);
 
   useEffect(() => {
-    const saved = window.localStorage.getItem("hysto-ai-provider");
+    const saved = chatStorage.getItem(providerKey(user.id));
     if (saved === "auto" || saved === "gemini" || saved === "groq" || saved === "openrouter" || saved === "kimi" || saved === "openai") {
       setAiProvider(saved);
     }
-  }, []);
+  }, [user.id]);
 
   const changeAiProvider = (value: AiProvider) => {
     setAiProvider(value);
-    window.localStorage.setItem("hysto-ai-provider", value);
+    chatStorage.setItem(providerKey(user.id), value);
   };
 
   useEffect(() => {
     try {
       setKnowledgeMode(parseCharacterKnowledgeMode(
-        window.localStorage.getItem(characterKnowledgeStorageKey(user.id, character.id)),
+        chatStorage.getItem(characterKnowledgeStorageKey(user.id, conversationId)),
       ));
     } catch {
       setKnowledgeMode(DEFAULT_CHARACTER_KNOWLEDGE_MODE);
     }
-  }, [user.id, character.id]);
+  }, [user.id, conversationId]);
 
   const changeKnowledgeMode = (value: string) => {
     const next = parseCharacterKnowledgeMode(value);
     knowledgeModeRef.current = next;
     setKnowledgeMode(next);
     try {
-      window.localStorage.setItem(characterKnowledgeStorageKey(user.id, character.id), next);
+      chatStorage.setItem(characterKnowledgeStorageKey(user.id, conversationId), next);
     } catch {
       // Private/incognito browser storage may be unavailable.
     }
@@ -251,7 +254,7 @@ export function ChatWindow({ character, story, stored, user }: {
   useEffect(() => {
     try {
       setSupportingCastMode(parseSupportingCastMode(
-        window.localStorage.getItem(supportingCastStorageKey(user.id, conversationId)),
+        chatStorage.getItem(supportingCastStorageKey(user.id, conversationId)),
       ));
     } catch {
       setSupportingCastMode(DEFAULT_SUPPORTING_CAST_MODE);
@@ -263,7 +266,7 @@ export function ChatWindow({ character, story, stored, user }: {
     supportingCastRef.current = next;
     setSupportingCastMode(next);
     try {
-      window.localStorage.setItem(supportingCastStorageKey(user.id, conversationId), next);
+      chatStorage.setItem(supportingCastStorageKey(user.id, conversationId), next);
     } catch {
       // Preserve the selected preference for the current session.
     }
@@ -274,22 +277,22 @@ export function ChatWindow({ character, story, stored, user }: {
     let cancelled = false;
     const load = async () => {
       const { data, error } = await supabase.from("personas")
-        .select("id, name, description, role_description, is_default").order("created_at", { ascending: true });
+        .select("id, name, description, role_description, is_default").eq("user_id", user.id).order("created_at", { ascending: true });
       if (error) { console.warn("personas_load_failed", error.message); return; }
       if (cancelled) return;
       const items = (data ?? []) as Persona[];
       setPersonas(items);
-      const saved = window.localStorage.getItem(`hysto-persona-${conversationId}`);
+      const saved = chatStorage.getItem(personaKey(user.id,conversationId));
       const defaultPersona = items.find((p) => p.is_default);
-      setPersonaId(saved !== null ? (items.some((p) => p.id === saved) ? saved : "none") : (defaultPersona?.id ?? "none"));
+      setPersonaId(saved === "none" || items.some(p=>p.id===saved) ? saved! : (defaultPersona?.id ?? "none"));
     };
     void load();
     return () => { cancelled = true; };
-  }, [conversationId]);
+  }, [user.id,conversationId]);
 
   const selectPersona = (id: string) => {
     setPersonaId(id);
-    window.localStorage.setItem(`hysto-persona-${conversationId}`, id);
+    chatStorage.setItem(personaKey(user.id,conversationId), id);
   };
 
   const openPersonaEditor = (persona?: Persona) => {
@@ -354,7 +357,7 @@ export function ChatWindow({ character, story, stored, user }: {
       if (error) throw error;
       const pageResult = historyPageRows(data ?? []);
       let pageRows = pageResult.rows;
-      if (storyId || responseVersionsEnabled) {
+      {
         const assistantIds = pageRows.filter((item) => item.role === "assistant").map((item) => item.id);
         if (assistantIds.length > 0) {
           const { data: selected, error: selectionError } = await scopeConversation(supabase.from("assistant_response_versions")
@@ -385,6 +388,9 @@ export function ChatWindow({ character, story, stored, user }: {
   const initial = useMemo<UIMessage[]>(() => toPersistedChatMessages(stored), [stored]);
   const regenerateIdRef = useRef<string | null>(null);
   const pendingClientMessageIdRef = useRef<string | null>(null);
+  const [unconfirmedTurn, setUnconfirmedTurn] = useState<PendingTurn | null>(() => readPendingTurn(chatStorage,user.id,conversationId));
+  const [checkingTurn, setCheckingTurn] = useState(false);
+  const [turnCheckError, setTurnCheckError] = useState<string | null>(null);
   const submittedTurnRef = useRef<{ id: string; text: string } | null>(null);
   const retryMessageIdRef = useRef<string | null>(null);
   const transport = useMemo(
@@ -429,9 +435,10 @@ export function ChatWindow({ character, story, stored, user }: {
       regenerateIdRef.current = null;
       retryMessageIdRef.current = null;
       pendingClientMessageIdRef.current = null;
+      const finishedTurn = submittedTurnRef.current;
       submittedTurnRef.current = null;
       // Keep the lock until the persisted conversation is synchronized.
-      void reconcileFinishedTurn(fromAlternative);
+      void reconcileFinishedTurn(fromAlternative,finishedTurn);
     },
     onError: () => {
       const fromAlternative = regenerateIdRef.current !== null;
@@ -440,8 +447,8 @@ export function ChatWindow({ character, story, stored, user }: {
       regenerateIdRef.current = null;
       retryMessageIdRef.current = null;
       pendingClientMessageIdRef.current = null;
-      // Stream errors don't always reject sendMessage. Restore unsaved text
-      // only after confirming the client UUID does not exist on the server.
+      // Stream errors do not always reject sendMessage. Keep the local
+      // copy until the exact client UUID is confirmed on the server.
       void reconcileFinishedTurn(fromAlternative, failedTurn);
     },
   });
@@ -457,9 +464,7 @@ export function ChatWindow({ character, story, stored, user }: {
         qc.invalidateQueries({ queryKey: ["story-memory", character.id, user.id] }),
         qc.invalidateQueries({ queryKey: [story ? "chat-rail-stories" : "chat-rail-legacy", user.id] }),
       ]);
-      if (failedTurn) {
-        setInput((current) => draftAfterFailedSubmission(fresh, failedTurn.id, failedTurn.text, current));
-      }
+      if (failedTurn) await verifyPendingTurn(failedTurn);
       // Regeneration SDK replies have temporary IDs. Always use the real
       // database rows instead of reapplying a stale render-time initial array.
       if (restorePersistedState || failedTurn) setMessages(toPersistedChatMessages(fresh));
@@ -487,20 +492,47 @@ export function ChatWindow({ character, story, stored, user }: {
   }, [error]);
 
   const busy = status === "submitted" || status === "streaming";
-  const sendOnce = (text: string) => {
-    if (sendingLock.current || busy || versionChanging || !text.trim()) return;
+  async function verifyPendingTurn(turn: PendingTurn) {
+    // Exact persisted UUID, not the latest 100 cached messages.
+    const id = storyId ?? await resolveLegacyStory(supabase,user.id,character.id);
+    const { data, error } = await scopeConversation(supabase.from("messages").select("id").eq("id",turn.id)
+      .eq("user_id",user.id).eq("character_id",character.id).eq("role","user"),id).maybeSingle();
+    if(error) throw error;
+    if(data) {
+      clearPendingTurn(chatStorage,user.id,conversationId,turn.id);
+      setUnconfirmedTurn(current=>current?.id===turn.id?null:current);
+      return true;
+    }
+    return false;
+  }
+  async function checkUnconfirmed() {
+    if(!unconfirmedTurn || checkingTurn || busy) return;
+    setCheckingTurn(true);setTurnCheckError(null);
+    try {
+      const found=await verifyPendingTurn(unconfirmedTurn);
+      const fresh=await qc.fetchQuery(messageQuery);
+      setMessages(toPersistedChatMessages(fresh));
+      if(!found) setTurnCheckError("O envio não foi encontrado. Você pode repetir exatamente o mesmo envio, sem gerar outro identificador.");
+    } catch { setTurnCheckError("Não foi possível consultar o histórico. A cópia continua preservada."); }
+    finally { setCheckingTurn(false); }
+  }
+  const sendOnce = (text: string, retry?: PendingTurn) => {
+    if (sendingLock.current || busy || versionChanging || !text.trim() || text.length>50000) return;
+    const existing=readPendingTurn(chatStorage,user.id,conversationId);
+    if(existing && existing.id!==retry?.id) { setUnconfirmedTurn(existing); return; }
     sendingLock.current = true;
     setErrorHidden(true);
-    const clientMessageId = crypto.randomUUID();
+    const clientMessageId = retry?.id ?? crypto.randomUUID();
+    savePendingTurn(chatStorage,user.id,conversationId,{id:clientMessageId,text});
+    setUnconfirmedTurn({id:clientMessageId,text});
+    setTurnCheckError(null);
     pendingClientMessageIdRef.current = clientMessageId;
     submittedTurnRef.current = { id: clientMessageId, text };
     void sendMessage({ text }).catch(async (error) => {
       console.error("chat_send_failed", error);
       try {
         const saved = await qc.fetchQuery(messageQuery);
-        // Only an unsaved client turn is restored as draft. A saved turn must
-        // remain pending for recovery, never resent as a duplicate.
-        setInput((current) => draftAfterFailedSubmission(saved, clientMessageId, text, current));
+        await verifyPendingTurn({id:clientMessageId,text});
         // A failed request must not leave an optimistic, unsaved SDK turn
         // visible after the authoritative database snapshot is available.
         setMessages(toPersistedChatMessages(saved));
@@ -531,7 +563,7 @@ export function ChatWindow({ character, story, stored, user }: {
     pendingClientMessageIdRef.current = null;
     submittedTurnRef.current = null;
     // A cancellation is also a failed send if the server never saved it.
-    // Rehydrate from the authoritative server state before restoring text.
+    // Rehydrate from the authoritative server state and verify the local copy.
     void reconcileFinishedTurn(true, interruptedTurn);
   };
 
@@ -1134,11 +1166,25 @@ export function ChatWindow({ character, story, stored, user }: {
                 <Settings2 className="size-4 shrink-0" /> <span className="truncate">Configurações</span>
               </Button>
             </div>
+            {unconfirmedTurn && !busy && (
+              <div className="space-y-2 rounded-lg border border-border bg-card p-3 text-xs">
+                <p className="font-medium">Envio aguardando confirmação</p>
+                <p className="text-muted-foreground">Sua mensagem foi mantida neste navegador. Verifique se foi registrada antes de continuar.</p>
+                {turnCheckError && <p role="status">{turnCheckError}</p>}
+                <details><summary>Ver texto preservado</summary><p className="max-h-24 overflow-auto whitespace-pre-wrap mt-1">{unconfirmedTurn.text}</p></details>
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" variant="outline" disabled={checkingTurn} onClick={()=>void checkUnconfirmed()}>Verificar histórico</Button>
+                  <Button size="sm" variant="outline" disabled={checkingTurn} onClick={()=>sendOnce(unconfirmedTurn.text,unconfirmedTurn)}>Repetir mesmo envio</Button>
+                  <Button size="sm" variant="ghost" disabled={checkingTurn} onClick={()=>{if(window.confirm("Descartar apenas a cópia local? Esta ação não exclui mensagens do servidor.")){clearPendingTurn(chatStorage,user.id,conversationId,unconfirmedTurn.id);setUnconfirmedTurn(null);}}}>Descartar cópia</Button>
+                </div>
+              </div>
+            )}
             <PromptInput
               className="relative rounded-3xl border-border bg-chat-glass shadow-lg"
               onSubmit={(message) => {
                 const text = message.text; // Keep the author's original paragraph breaks.
-                if (!text.trim() || busy || versionChanging || sendingLock.current) return;
+                if (!text.trim() || busy || versionChanging || sendingLock.current || unconfirmedTurn || readPendingTurn(chatStorage,user.id,conversationId)) return;
+                if (text.length>50000) { window.alert("A mensagem excede 50 mil caracteres. Divida o texto antes de enviar."); return; }
                 setInput("");
                 sendOnce(text);
               }}
@@ -1154,7 +1200,7 @@ export function ChatWindow({ character, story, stored, user }: {
               <PromptInputSubmit
                 status={status}
                 onStop={stopAndReconcile}
-                disabled={versionChanging || deletingMessages || (!busy && !input.trim())}
+                disabled={versionChanging || deletingMessages || (!busy && (!input.trim() || Boolean(unconfirmedTurn)))}
                 className="mr-2 size-10 shrink-0 self-center rounded-full bg-chat-action text-primary-foreground hover:bg-chat-action/90"
               />
             </PromptInput>
@@ -1181,7 +1227,7 @@ export function ChatWindow({ character, story, stored, user }: {
           supportingCastMode={supportingCastMode}
           onSupportingCastChange={changeSupportingCast}
           showThoughts={showThoughts}
-          onThoughtsChange={setShowThoughts}
+          onThoughtsChange={changeThoughts}
           busy={busy}
           blocked={versionChanging || deletingMessages}
           exporting={exporting}
@@ -1201,7 +1247,7 @@ export function ChatWindow({ character, story, stored, user }: {
         <VisualCaptureDialog open={visualOpen} onOpenChange={setVisualOpen} type={visualType}
           anchor={visualAnchor} characterName={character.name} characterId={character.id}
           {...(storyId ? { storyId } : {})} />
-        <CharacterDialog character={character} open={openInfo} onOpenChange={setOpenInfo} showThoughts={showThoughts} onThoughtsChange={setShowThoughts} />
+        <CharacterDialog character={character} open={openInfo} onOpenChange={setOpenInfo} showThoughts={showThoughts} onThoughtsChange={changeThoughts} />
       </div>
     </TooltipProvider>
   );

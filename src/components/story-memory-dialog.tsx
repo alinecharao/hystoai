@@ -78,7 +78,7 @@ export function StoryMemoryDialog({
       const {data:anchor,error:anchorError}=await anchorQuery.maybeSingle();
       if (anchorError) throw anchorError;
       if (anchor?.role !== "assistant") return { status: "checkpoint_missing", memory: null };
-      if (storyId || responseVersionsEnabled) {
+      {
         let versionQuery=supabase.from("assistant_response_versions")
           .select("id").eq("assistant_message_id",anchor.id)
           .eq("user_id",userId).eq("character_id",characterId)

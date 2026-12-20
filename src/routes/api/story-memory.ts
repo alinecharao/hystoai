@@ -119,7 +119,7 @@ export const Route = createFileRoute("/api/story-memory")({
             if (anchorError) return reply(503, { error: "Não foi possível validar a memória existente." });
             if (anchor) {
               let alternate = false;
-              if ((multi || process.env["HYSTO_RESPONSE_VERSIONS"] === "true")) {
+              {
                 const { data: selected, error: selectedError } = await db.from("assistant_response_versions")
                   .select("id").eq("assistant_message_id", anchor.id)
                   .eq("user_id", userId).eq("character_id", characterId).eq("story_id", resolvedStoryId).eq("is_selected", true).maybeSingle();
@@ -134,18 +134,14 @@ export const Route = createFileRoute("/api/story-memory")({
           const assistantIds = turns.filter((turn) => turn.role === "assistant").map((turn) => turn.id);
           const selectedIds = new Map<string, string>();
           const selectedVersionIds = new Map<string, string>();
-          if ((multi || process.env["HYSTO_RESPONSE_VERSIONS"] === "true") && assistantIds.length) {
+          if (assistantIds.length) {
             const { data: selected, error: versionError } = await db.from("assistant_response_versions")
               .select("id, assistant_message_id, content")
               .eq("user_id", userId).eq("character_id", characterId).eq("story_id", resolvedStoryId).eq("is_selected", true)
               .in("assistant_message_id", assistantIds);
             if (versionError) return reply(503, { error: "Não foi possível carregar as versões selecionadas." });
             for (const row of selected ?? []) { selectedIds.set(row.assistant_message_id, row.content); selectedVersionIds.set(row.assistant_message_id, row.id); }
-            // The existing atomic commit RPC intentionally forbids memory for
-            // the original when an alternative of the same latest answer is selected.
-            if (!multi && selectedIds.has(latest.id)) {
-              return reply(409, { error: "A última resposta está em uma versão alternativa. A memória dessa versão requer a próxima atualização do sistema; nenhuma história foi modificada." });
-            }
+
           }
 
           const sourceTurns = turns.map((turn) => ({
@@ -206,7 +202,7 @@ export const Route = createFileRoute("/api/story-memory")({
           if (checkError || lastCheck?.id !== latest.id || lastCheck.role !== "assistant") {
             return reply(409, { error: "A conversa mudou durante a análise. Reabra a memória para atualizar com segurança." });
           }
-          if ((multi || process.env["HYSTO_RESPONSE_VERSIONS"] === "true")) {
+          {
             const { data: recheck, error: recheckError } = await db.from("assistant_response_versions")
               .select("id, assistant_message_id, content")
               .eq("user_id", userId).eq("character_id", characterId).eq("story_id", resolvedStoryId).eq("is_selected", true)
@@ -217,43 +213,14 @@ export const Route = createFileRoute("/api/story-memory")({
             }
           }
 
-          if (multi) {
-            const { data: saved, error } = await db.rpc("commit_story_memory_from_snapshot", {
+          const { data: saved, error: saveError } = await db.rpc(
+            multi ? "commit_story_memory_from_snapshot" : "commit_legacy_memory_from_snapshot", {
               p_story_id: resolvedStoryId,
               p_message_ids: rows.slice(0, 36).map(row => row.id),
               p_version_ids: [...selectedVersionIds.values()].sort(),
               p_summary: summary, p_scene: fields.scene, p_known_facts: fields.known_facts,
             });
-            if (error || !saved) return reply(409, { error: "A história mudou ou o banco precisa da atualização de memória." });
-          } else if (process.env["HYSTO_ATOMIC_MEMORY_CHECKPOINT"] === "true") {
-            const { data: saved, error } = await db.rpc("commit_chat_story_memory", {
-              p_character_id: characterId,
-              p_assistant_message_id: latest.id,
-              p_summary: summary,
-              p_scene: fields.scene,
-              p_known_facts: fields.known_facts,
-            });
-            if (error || !saved) return reply(409, { error: "A memória não pôde ser salva porque a história mudou ou o banco precisa de configuração." });
-          } else {
-            // Legacy fallback: compare the original row before any update.
-            // This is not a replacement for the database's atomic checkpoint RPC.
-            const record = {
-              user_id: userId, character_id: characterId, summary,
-              scene: fields.scene, known_facts: fields.known_facts,
-              last_processed_message_id: latest.id,
-              updated_at: new Date().toISOString(),
-            };
-            if (existing) {
-              const { data: written, error } = await db.from("story_memories")
-                .update(record as never)
-                .eq("user_id", userId).eq("character_id", characterId).eq("story_id", resolvedStoryId)
-                .eq("updated_at", existing.updated_at).select("character_id").maybeSingle();
-              if (error || !written) return reply(409, { error: "A memória foi alterada por outra operação. Atualize o painel." });
-            } else {
-              const { error } = await db.from("story_memories").insert(record as never);
-              if (error) return reply(409, { error: "Não foi possível salvar a memória. Atualize o painel e verifique as permissões do banco." });
-            }
-          }
+          if (saveError || !saved) return reply(409, { error: "A história mudou ou o banco precisa da atualização de memória." });
           return reply(200, { ok: true, partial });
         } catch {
           return reply(503, { error: "Não foi possível concluir a reconstrução. Sua conversa foi preservada." });

@@ -362,6 +362,7 @@ export type Database = {
           character_id: string
           known_facts: string
           last_processed_message_id: string | null
+          source_version_id: string | null
           revision: number
           scene: string
           source_ids: string[]
@@ -375,6 +376,7 @@ export type Database = {
           character_id: string
           known_facts?: string
           last_processed_message_id?: string | null
+          source_version_id?: string | null
           revision?: number
           scene?: string
           source_ids?: string[]
@@ -387,6 +389,7 @@ export type Database = {
           character_id?: string
           known_facts?: string
           last_processed_message_id?: string | null
+          source_version_id?: string | null
           revision?: number
           scene?: string
           source_ids?: string[]
@@ -602,10 +605,16 @@ export type Database = {
         }
         Returns: boolean
       }
+      commit_legacy_memory_from_snapshot: {
+        Args: { p_story_id: string; p_message_ids: string[]; p_version_ids: string[]; p_summary: string; p_scene: string; p_known_facts: string }
+        Returns: boolean
+      }
       commit_story_memory_from_snapshot: {
         Args: { p_story_id: string; p_message_ids: string[]; p_version_ids: string[]; p_summary: string; p_scene: string; p_known_facts: string }
         Returns: boolean
       }
+      export_account_text_backup: { Args: Record<PropertyKey, never>; Returns: Json }
+      restore_account_text_backup: { Args: { p_backup: Json; p_request_id: string }; Returns: Json }
       restore_story_export: {
         Args: { p_character_id: string; p_title: string; p_snapshot: Json; p_request_id: string }
         Returns: string

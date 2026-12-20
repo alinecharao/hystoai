@@ -22,5 +22,5 @@ function ChatPage() {
   const { data: character } = useSuspenseQuery(characterQuery(id));
   const { user } = Route.useRouteContext();
   const { data: stored } = useSuspenseQuery(messagesQuery(id, user.id));
-  return <ChatWindow key={id} character={character} stored={stored} user={user} />;
+  return <ChatWindow key={user.id + ":" + id} character={character} stored={stored} user={user} />;
 }

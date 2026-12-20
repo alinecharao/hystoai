@@ -414,7 +414,7 @@ export function createChatHandlers(mode: ChatMode) {
         // The immutable original message remains stored and available for selection.
         const selectedVersions = new Map<string, string>();
         const selectedVersionIds = new Map<string, string>();
-        if (storyId || process.env["HYSTO_RESPONSE_VERSIONS"] === "true") {
+        {
           const ids = (history ?? []).filter((item) => item.role === "assistant").map((item) => item.id);
           if (ids.length) {
             const { data: activeVersions, error: versionsError } = await scopeConversation(supabase
@@ -459,7 +459,7 @@ export function createChatHandlers(mode: ChatMode) {
             console.warn("story_memory_checkpoint_read_failed", { code: anchorError.code });
           } else if (anchor?.role === "assistant") {
             checkpointExists = true;
-            if (storyId || process.env["HYSTO_RESPONSE_VERSIONS"] === "true") {
+            {
               const { data: selectedAnchor, error: selectedAnchorError } = await scopeConversation(supabase
                 .from("assistant_response_versions")
                 .select("id"), readStoryId)
@@ -990,7 +990,7 @@ export function createChatHandlers(mode: ChatMode) {
               });
               if(saveError)console.warn("story_checkpoint_save_failed",{code:saveError.code});
               else if(!saved)console.info("story_checkpoint_stale_skipped");
-            } else if (process.env["HYSTO_ATOMIC_MEMORY_CHECKPOINT"] === "true") {
+            } else {
               // The RPC rechecks the newest assistant and active response version
               // inside one transaction. Old background summaries cannot overwrite
               // the current scene even if concurrent updates finish out of order.
@@ -1005,21 +1005,7 @@ export function createChatHandlers(mode: ChatMode) {
               );
               if (saveError) console.warn("story_memory_atomic_write_failed", { code: saveError.code });
               else if (!saved) console.info("story_memory_stale_checkpoint_skipped");
-            } else {
-              // Legacy path is kept until the additive SQL migration is
-              // installed in Lovable Cloud and the feature flag is enabled.
-              const { error } = await supabase
-                .from("story_memories")
-                .upsert({
-                  user_id: userId,
-                  character_id: character.id,
-                  summary: fields["summary"],
-                  scene: fields["scene"],
-                  known_facts: fields["known_facts"],
-                  last_processed_message_id: assistantMessageId,
-                  updated_at: new Date().toISOString(),
-                } as never, { onConflict: "user_id,character_id" });
-              if (error) console.warn("story_memory_write_unavailable", { code: error.code });
+
             }
           } catch (error) {
             console.warn("story_memory_update_skipped", error instanceof Error ? error.message : String(error));

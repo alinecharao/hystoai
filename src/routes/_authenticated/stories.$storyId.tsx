@@ -29,5 +29,5 @@ function ChatPage() {
   const {data:story}=useSuspenseQuery(storyQuery(user.id,storyId));
   const {data:character}=useSuspenseQuery(characterQuery(story.character_id));
   const {data:stored}=useSuspenseQuery(storyMessagesQuery(user.id,story.id));
-  return <ChatWindow key={story.id} character={character} story={story} stored={stored} user={user}/>;
+  return <ChatWindow key={user.id + ":" + story.id} character={character} story={story} stored={stored} user={user}/>;
 }
