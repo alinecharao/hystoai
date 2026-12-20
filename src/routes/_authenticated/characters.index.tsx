@@ -11,6 +11,6 @@ export const Route = createFileRoute("/_authenticated/characters/")({
     { property: "og:type", content: "website" },
     { name: "twitter:card", content: "summary" },
   ] }),
-  loader: ({ context }) => context.queryClient.ensureQueryData(charactersQuery),
+  loader: ({ context }) => context.queryClient.ensureQueryData(charactersQuery(context.user.id)),
   component: () => <Catalog mineOnly />,
 });

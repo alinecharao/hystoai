@@ -1,3 +1,4 @@
+import { bearerToken, readBoundedJson } from "@/lib/server/request-security";
 import { resolveLegacyStory } from "@/lib/legacy-story";
 import { createFileRoute } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
@@ -8,7 +9,7 @@ import { createChatHandlers } from "@/lib/server/chat-handlers";
 const json = (status: number, error: string) =>
   new Response(JSON.stringify({ error }), {
     status,
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
   });
 
 export const Route = createFileRoute("/api/chat")({
@@ -19,8 +20,9 @@ export const Route = createFileRoute("/api/chat")({
         if (process.env["HYSTO_MULTI_STORIES"] === "true") return json(409, "Atualize o aplicativo para acessar sua história pelo novo endereço.");
         const url = process.env["SUPABASE_URL"]!;
         const key = process.env["SUPABASE_PUBLISHABLE_KEY"]!;
-        const token = request.headers.get("authorization")?.replace("Bearer ", "");
+        const token = bearerToken(request);
         if (!token) return json(401, "Não autenticado.");
+        if(!url || !key)return json(503,"Banco não configurado.");
 
         const authClient = createClient<Database>(url, key, {
           global: { headers: { Authorization: `Bearer ${token}` } },
@@ -31,7 +33,9 @@ export const Route = createFileRoute("/api/chat")({
         if (authErr || !claims?.claims?.sub) return json(401, "Sessão inválida.");
         const userId = claims.claims.sub;
 
-        const rawDeleteBody: unknown = await request.json().catch(() => null);
+        const parsed=await readBoundedJson(request,16000);
+        if(!parsed.ok)return json(parsed.status,parsed.error);
+        const rawDeleteBody=parsed.value;
         const deletion = parseChatDeletion(rawDeleteBody);
         if (!deletion) {
           return json(400, "Exclusão inválida. Informe um ID exato de mensagem ou confirme a exclusão de toda a conversa.");

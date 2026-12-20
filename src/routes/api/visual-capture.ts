@@ -1,3 +1,4 @@
+import { bearerToken, readBoundedJson } from "@/lib/server/request-security";
 import { resolveLegacyStory, scopeConversation } from "@/lib/legacy-story";
 import { createFileRoute } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
@@ -10,7 +11,8 @@ const asJson=(status:number, data:object)=>new Response(JSON.stringify(data),{
 const imageEnabled=()=>process.env["HYSTO_VISUAL_GENERATION_ENABLED"]==="true"
   && process.env["HYSTO_VISUAL_BILLABLE_OPT_IN"]==="true"
   && process.env["HYSTO_VISUAL_QUOTA_INSTALLED"]==="true"
-  && Boolean(process.env["GEMINI_API_KEY"]);
+  && Boolean(process.env["GEMINI_API_KEY"])
+  && Boolean(process.env["SUPABASE_SERVICE_ROLE_KEY"]);
 const IMAGE_MODEL="gemini-3.1-flash-image";
 
 export const Route=createFileRoute("/api/visual-capture")({
@@ -24,11 +26,11 @@ export const Route=createFileRoute("/api/visual-capture")({
       }),
       POST:async({request})=>{
         if(!imageEnabled())return asJson(503,{error:"Geração visual indisponível até a configuração segura do provedor."});
-        if(request.headers.get("content-type")?.split(";")[0]!=="application/json")
-          return asJson(415,{error:"Formato de solicitação inválido."});
-        const token=request.headers.get("authorization")?.replace(/^Bearer\s+/i,"");
+        const token=bearerToken(request);
         if(!token)return asJson(401,{error:"Faça login para gerar uma imagem."});
-        const raw:unknown=await request.json().catch(()=>null);
+        const parsed=await readBoundedJson(request,16000);
+        if(!parsed.ok)return asJson(parsed.status,{error:parsed.error});
+        const raw=parsed.value;
         if(!raw||typeof raw!=="object"||Array.isArray(raw))return asJson(400,{error:"Dados inválidos."});
         const body=raw as Record<string,unknown>;
         const storyId=body["storyId"]===null||body["storyId"]===undefined?null:body["storyId"];
@@ -43,6 +45,7 @@ export const Route=createFileRoute("/api/visual-capture")({
         if(process.env["HYSTO_MULTI_STORIES"]==="true" && !storyId)
           return asJson(400,{error:"Selecione a história original da imagem antes de gerar."});
 
+        if(!process.env["SUPABASE_URL"] || !process.env["SUPABASE_PUBLISHABLE_KEY"])return asJson(503,{error:"Banco não configurado."});
         const supabase=createClient<Database>(process.env["SUPABASE_URL"]!,process.env["SUPABASE_PUBLISHABLE_KEY"]!,{
           global:{headers:{Authorization:`Bearer ${token}`}},
           auth:{persistSession:false,autoRefreshToken:false},
@@ -73,8 +76,9 @@ export const Route=createFileRoute("/api/visual-capture")({
         // If the budget migration has not been installed, fail closed.
         // Reservations are intentionally not refunded after uncertain provider
         // errors: a timeout may still have incurred a bill.
-        const {data:reserved,error:quotaError}=await supabase.rpc("reserve_visual_generation",{
-          p_request_id:String(body["requestId"]),
+        const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
+        const {data:reserved,error:quotaError}=await supabaseAdmin.rpc("reserve_visual_generation_for_user",{
+          p_request_id:String(body["requestId"]),p_user_id:uid,
         });
         if(quotaError){
           console.warn("visual_quota_unavailable",{code:quotaError.code});

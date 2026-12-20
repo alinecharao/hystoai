@@ -41,7 +41,7 @@ import {
 } from "@/lib/characters";
 
 import { storyMessagesQuery, type Story } from "@/lib/stories";
-import { characterImage } from "@/lib/character-portraits";
+import { useCharacterImage } from "@/lib/character-portraits";
 import { visibleNarrativeText } from "@/lib/narrative-segments";
 import { resolveLegacyStory, scopeConversation } from "@/lib/legacy-story";
 import type { User } from "@supabase/supabase-js";
@@ -58,8 +58,8 @@ const AI_PROVIDER_LABELS: Record<AiProvider, string> = {
 };
 
 function Avatar({ character, className }: { character: Character; className: string }) {
-  const image = characterImage(character);
-  if (image) return <img src={image} alt={character.name} className={`${className} shrink-0 rounded-full object-cover`} />;
+  const image = useCharacterImage(character);
+  if (image) return <img referrerPolicy="no-referrer" src={image} alt={character.name} className={`${className} shrink-0 rounded-full object-cover`} />;
   return <span className={`${className} flex shrink-0 items-center justify-center rounded-full bg-secondary`}>{character.avatar}</span>;
 }
 
@@ -271,7 +271,7 @@ export function ChatWindow({ character, story, stored, user }: {
       // Preserve the selected preference for the current session.
     }
   };
-  const image = characterImage(character);
+  const image = useCharacterImage(character);
 
   useEffect(() => {
     let cancelled = false;
@@ -468,8 +468,8 @@ export function ChatWindow({ character, story, stored, user }: {
       // Regeneration SDK replies have temporary IDs. Always use the real
       // database rows instead of reapplying a stale render-time initial array.
       if (restorePersistedState || failedTurn) setMessages(toPersistedChatMessages(fresh));
-    } catch (syncError) {
-      console.warn("hysto_chat_reconciliation_failed", syncError);
+    } catch {
+      console.warn("hysto_chat_reconciliation_failed");
       // Never guess an ID or clear a conversation after a failed refresh.
     } finally {
       sendingLock.current = false;
@@ -528,16 +528,16 @@ export function ChatWindow({ character, story, stored, user }: {
     setTurnCheckError(null);
     pendingClientMessageIdRef.current = clientMessageId;
     submittedTurnRef.current = { id: clientMessageId, text };
-    void sendMessage({ text }).catch(async (error) => {
-      console.error("chat_send_failed", error);
+    void sendMessage({ text }).catch(async () => {
+      console.error("chat_send_failed");
       try {
         const saved = await qc.fetchQuery(messageQuery);
         await verifyPendingTurn({id:clientMessageId,text});
         // A failed request must not leave an optimistic, unsaved SDK turn
         // visible after the authoritative database snapshot is available.
         setMessages(toPersistedChatMessages(saved));
-      } catch (syncError) {
-        console.warn("chat_send_verify_failed", syncError);
+      } catch {
+        console.warn("chat_send_verify_failed");
         // Unknown persistence status: do not prompt a potentially duplicate send.
       } finally {
         if (pendingClientMessageIdRef.current === clientMessageId) {
@@ -779,8 +779,8 @@ export function ChatWindow({ character, story, stored, user }: {
         const fresh = await qc.fetchQuery(messageQuery);
         setMessages(toPersistedChatMessages(fresh));
         await qc.invalidateQueries({ queryKey: versionsKey });
-      } catch (syncError) {
-        console.warn("hysto_regeneration_reconciliation_failed", syncError);
+      } catch {
+        console.warn("hysto_regeneration_reconciliation_failed");
       } finally {
         sendingLock.current = false;
       }
@@ -906,7 +906,7 @@ export function ChatWindow({ character, story, stored, user }: {
       <div className="relative flex h-full min-h-0 flex-col overflow-hidden bg-background">
         {image && (
           <div className="pointer-events-none absolute inset-0 sm:hidden" aria-hidden="true">
-            <img src={image} alt="" className="size-full object-cover" />
+            <img referrerPolicy="no-referrer" src={image} alt="" className="size-full object-cover" />
             <div className="absolute inset-0 bg-chat-overlay backdrop-blur-[2px]" />
           </div>
         )}
@@ -1254,12 +1254,12 @@ export function ChatWindow({ character, story, stored, user }: {
 }
 
 function CharacterDialog({ character, open, onOpenChange, showThoughts, onThoughtsChange }: { character: Character; open: boolean; onOpenChange: (open: boolean) => void; showThoughts: boolean; onThoughtsChange: (value: boolean) => void }) {
-  const image = characterImage(character);
+  const image = useCharacterImage(character);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="h-[100dvh] w-full max-w-md gap-0 overflow-hidden rounded-none border-0 bg-background p-0 sm:h-[90dvh] sm:rounded-lg sm:border">
         <div className="relative min-h-[48dvh] shrink-0 overflow-hidden bg-secondary sm:min-h-[24rem]">
-          {image ? <img src={image} alt={character.name} className="size-full object-cover object-top" /> : <div className="flex size-full items-center justify-center text-8xl">{character.avatar}</div>}
+          {image ? <img referrerPolicy="no-referrer" src={image} alt={character.name} className="size-full object-cover object-top" /> : <div className="flex size-full items-center justify-center text-8xl">{character.avatar}</div>}
           <div className="absolute inset-0 bg-gradient-to-t from-background via-background/5 to-transparent" />
           <div className="absolute inset-x-0 bottom-0 px-5 pb-5">
             <DialogTitle className="max-w-[90%] text-3xl font-bold leading-tight sm:text-4xl">{character.name}</DialogTitle>

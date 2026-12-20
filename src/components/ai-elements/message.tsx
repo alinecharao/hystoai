@@ -331,6 +331,15 @@ export const MessageResponse = memo(
       )}
       plugins={streamdownPlugins}
       {...props}
+      skipHtml
+      disallowedElements={["img","iframe","object","embed","audio","video","source","form","input"]}
+      urlTransform={(url,key)=>{
+        if(key!=="href")return "";
+        try {
+          const parsed=new URL(url);
+          return (parsed.protocol==="https:"||parsed.protocol==="http:")&&!parsed.username&&!parsed.password?parsed.href:"";
+        } catch {return "";}
+      }}
     />
   ),
   (prevProps, nextProps) =>

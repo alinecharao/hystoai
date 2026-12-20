@@ -26,14 +26,14 @@ const text = "Uma fala fictícia";
 const turn = { id: messageId, role: "user", content: text, reply_to_message_id: null };
 const reply = { id: replyId, role: "assistant", content: "Uma resposta fictícia", reply_to_message_id: messageId };
 
-function mockDatabase(history: object[] = [], storyCharacter = characterId, archived = false, legacy = true) {
+function mockDatabase(history: object[] = [], storyCharacter = characterId, archived = false, legacy = true, quota=true) {
   const reads: { table: string; filters: Record<string, unknown>; selection: string }[] = [];
   const calls: { name: string; args: Record<string, unknown> }[] = [];
   const database = {
     auth: { getClaims: async () => ({ data: { claims: { sub: userId } }, error: null }) },
     rpc: async (name: string, args: Record<string, unknown>) => {
       calls.push({ name, args });
-      return { data: "claim-token", error: null };
+      return { data: name==="reserve_ai_request"?quota:"claim-token", error: null };
     },
     from(table: string) {
       const filters: Record<string, unknown> = {};
@@ -51,7 +51,7 @@ function mockDatabase(history: object[] = [], storyCharacter = characterId, arch
           const rows = table === "stories"
             ? [{ id: storyId, character_id: storyCharacter, is_legacy: legacy, archived_at: archived ? "2026-01-01" : null }]
             : table === "characters"
-              ? [{ id: characterId, name: "Flora", opening_scene: "Abertura fictícia", background: "Cenário fictício" }]
+              ? [{ id: characterId, name: "Flora", user_id:userId, opening_scene: "Abertura fictícia", background: "Cenário fictício" }]
               : table === "messages"
                 ? history
                 : [];
@@ -71,12 +71,14 @@ const post = (mode: "legacy" | "story", override: Record<string, unknown> = {}, 
   createChatHandlers(mode).POST({
     request: new Request("http://localhost/chat", {
       method: "POST",
-      headers: authorized ? { Authorization: "Bearer synthetic" } : {},
+      headers: authorized ? { Authorization: "Bearer synthetic", "Content-Type":"application/json" } : {},
       body: JSON.stringify({ characterId, storyId, clientMessageId, text, provider: "openai", ...override }),
     }),
   });
 
 beforeEach(() => {
+  vi.stubEnv("SUPABASE_URL","https://fake.invalid");
+  vi.stubEnv("SUPABASE_PUBLISHABLE_KEY","fake");
   vi.stubEnv("OPENAI_API_KEY", "synthetic-key");
   vi.stubEnv("HYSTO_ATOMIC_APPEND", "true");
   vi.stubEnv("HYSTO_ENABLE_CHAT_RECOVERY", "true");
@@ -127,9 +129,9 @@ describe("Shared chat handlers preserve the two access modes", () => {
       const memory = reads.find((r) => r.table === (multi ? "story_memory_checkpoints" : "story_memories"));
       expect(memory?.filters).toEqual({ character_id: characterId, user_id: userId, story_id: storyId });
       expect(calls.map((call) => call.name)).toEqual(multi
-        ? ["append_story_user_message", "claim_story_generation"]
-        : ["append_chat_user_message", "claim_chat_generation"]);
-      expect(calls[0]?.args).toMatchObject(multi ? { p_story_id: storyId } : { p_character_id: characterId });
+        ? ["reserve_ai_request","append_story_user_message", "claim_story_generation"]
+        : ["reserve_ai_request","append_chat_user_message", "claim_chat_generation"]);
+      expect(calls[1]?.args).toMatchObject(multi ? { p_story_id: storyId } : { p_character_id: characterId });
       await (state.stream as { onAbort: () => Promise<void> }).onAbort();
       expect(calls.at(-1)?.name).toBe("release_chat_generation");
       const prompt = (state.stream as { system: string }).system;
@@ -141,11 +143,19 @@ describe("Shared chat handlers preserve the two access modes", () => {
       vi.stubEnv("HYSTO_MULTI_STORIES", String(multi));
       const pending = mockDatabase([turn]);
       expect((await post(mode, { retryMessageId: messageId })).status).toBe(200);
-      expect(pending.calls.map((call) => call.name)).toEqual([multi ? "claim_story_generation" : "claim_chat_generation"]);
+      expect(pending.calls.map((call) => call.name)).toEqual(["reserve_ai_request",multi ? "claim_story_generation" : "claim_chat_generation"]);
       const alternative = mockDatabase([reply, turn]);
       expect((await post(mode, { regenerateMessageId: replyId })).status).toBe(200);
-      expect(alternative.calls.map((call) => call.name)).toEqual([multi ? "claim_story_regeneration" : "claim_assistant_regeneration"]);
+      expect(alternative.calls.map((call) => call.name)).toEqual(["reserve_ai_request",multi ? "claim_story_regeneration" : "claim_assistant_regeneration"]);
       expect((state.stream as { messages: { content: string }[] }).messages[0]?.content).toBe("Abertura fictícia");
     });
   }
+});
+
+it("rejects over-limit accounts before appending or calling a model",async()=>{
+  vi.stubEnv("HYSTO_MULTI_STORIES","false");
+  const {calls}=mockDatabase([],characterId,false,true,false);
+  expect((await post("legacy")).status).toBe(429);
+  expect(calls.map(c=>c.name)).toEqual(["reserve_ai_request"]);
+  expect(state.stream).toBeNull();
 });

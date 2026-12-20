@@ -1,3 +1,4 @@
+import { usePrivatePortrait } from "@/lib/private-portraits";
 import lunaPortrait from "@/assets/luna-portrait.jpg";
 import rexPortrait from "@/assets/rex-portrait.jpg";
 import helenaPortrait from "@/assets/helena-portrait.jpg";
@@ -12,4 +13,9 @@ const presetPortraits: Record<string, string> = {
 
 export function characterImage(character: { image_url: string | null; name: string }) {
   return character.image_url || presetPortraits[character.name] || "";
+}
+
+export function useCharacterImage(character: { image_url: string | null; name: string }) {
+  const url=usePrivatePortrait(character.image_url,"character-photos");
+  return url || presetPortraits[character.name] || "";
 }

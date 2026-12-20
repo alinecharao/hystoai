@@ -15,17 +15,18 @@ export const Route = createFileRoute("/_authenticated/characters/$id/edit")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
-  loader: ({ context, params }) => context.queryClient.ensureQueryData(characterQuery(params.id)),
+  loader: ({ context, params }) => context.queryClient.ensureQueryData(characterQuery(params.id,context.user.id)),
   component: EditCharacter,
 });
 
 function EditCharacter() {
   const { id } = Route.useParams();
-  const { data } = useSuspenseQuery(characterQuery(id));
+  const { user } = Route.useRouteContext();
+  const { data } = useSuspenseQuery(characterQuery(id,user.id));
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const { user } = Route.useRouteContext();
 
+  if(data.user_id!==user.id)return <p className="p-6">Este personagem não pode ser editado nesta conta.</p>;
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto max-w-xl px-5 py-10">
@@ -37,14 +38,14 @@ function EditCharacter() {
           userId={user.id}
 
           onSubmit={async (v) => {
-            const { error } = await supabase.from("characters").update(v).eq("id", id);
+            const { error } = await supabase.from("characters").update(v).eq("id", id).eq("user_id",user.id);
             if (error) throw error;
             await qc.invalidateQueries({ queryKey: ["characters"] });
             await qc.invalidateQueries({ queryKey: ["character", id] });
             navigate({ to: "/chat/$id", params: { id } });
           }}
           onDelete={async () => {
-            const { error } = await supabase.from("characters").delete().eq("id", id);
+            const { error } = await supabase.from("characters").delete().eq("id", id).eq("user_id",user.id);
             if (error) return alert(error.message);
             await qc.invalidateQueries({ queryKey: ["characters"] });
             navigate({ to: "/dashboard" });

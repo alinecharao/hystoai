@@ -27,12 +27,13 @@ export function parseCommand(text: string) {
 
 export { stripNarrativeControlTags, parseNarrativeSegments, type NarrativeSegment } from "@/lib/narrative-segments";
 
-export const charactersQuery = queryOptions({
-  queryKey: ["characters"],
+export const charactersQuery = (userId:string) => queryOptions({
+  queryKey: ["characters",userId],
   queryFn: async () => {
     const { data, error } = await supabase
       .from("characters")
       .select("*")
+      .or(`user_id.eq.${userId},user_id.is.null`)
       .order("user_id", { nullsFirst: false })
       .order("created_at");
     if (error) throw error;
@@ -40,11 +41,11 @@ export const charactersQuery = queryOptions({
   },
 });
 
-export const characterQuery = (id: string) =>
+export const characterQuery = (id: string,userId:string) =>
   queryOptions({
-    queryKey: ["character", id],
+    queryKey: ["character", id,userId],
     queryFn: async () => {
-      const { data, error } = await supabase.from("characters").select("*").eq("id", id).single();
+      const { data, error } = await supabase.from("characters").select("*").eq("id", id).or(`user_id.eq.${userId},user_id.is.null`).single();
       if (error) throw error;
       return data;
     },

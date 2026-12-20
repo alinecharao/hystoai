@@ -16,7 +16,7 @@ export const Route = createFileRoute("/_authenticated/stories/$storyId")({
       throw redirect({to:"/library/$characterId",params:{characterId:story.character_id}});
     }
     await Promise.all([
-      context.queryClient.ensureQueryData(characterQuery(story.character_id)),
+      context.queryClient.ensureQueryData(characterQuery(story.character_id,context.user.id)),
       context.queryClient.fetchQuery(storyMessagesQuery(context.user.id,story.id)),
     ]);
   },
@@ -27,7 +27,7 @@ function ChatPage() {
   const {storyId}=Route.useParams();
   const {user}=Route.useRouteContext();
   const {data:story}=useSuspenseQuery(storyQuery(user.id,storyId));
-  const {data:character}=useSuspenseQuery(characterQuery(story.character_id));
+  const {data:character}=useSuspenseQuery(characterQuery(story.character_id,user.id));
   const {data:stored}=useSuspenseQuery(storyMessagesQuery(user.id,story.id));
   return <ChatWindow key={user.id + ":" + story.id} character={character} story={story} stored={stored} user={user}/>;
 }

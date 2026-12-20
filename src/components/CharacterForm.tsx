@@ -1,3 +1,4 @@
+import { portraitReference, usePrivatePortrait } from "@/lib/private-portraits";
 import { useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import type { Character } from "@/lib/characters";
@@ -34,6 +35,7 @@ export function CharacterForm({
     opening_scene: initial?.opening_scene ?? "",
     background: initial?.background ?? "",
   });
+  const image=usePrivatePortrait(v.image_url,"character-photos");
   const [tagDraft, setTagDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -71,11 +73,7 @@ export function CharacterForm({
         .upload(path, file, { upsert: false, contentType: file.type });
       if (upErr) throw upErr;
       uploadedPath = path;
-      const { data, error: signErr } = await supabase.storage
-        .from("character-photos")
-        .createSignedUrl(path, 60 * 60 * 24 * 365 * 10);
-      if (signErr) throw signErr;
-      setV((prev) => ({ ...prev, image_url: data.signedUrl }));
+      setV((prev) => ({ ...prev, image_url: portraitReference("character-photos",path) }));
     } catch (err) {
       if (uploadedPath) {
         try { await supabase.storage.from("character-photos").remove([uploadedPath]); }
@@ -109,8 +107,8 @@ export function CharacterForm({
         <label className="block text-sm font-medium">Foto</label>
         <div className="flex items-start gap-4">
           <div className="flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-border bg-secondary text-4xl">
-            {v.image_url ? (
-              <img src={v.image_url} alt="Foto do personagem" className="size-full object-cover" />
+            {image ? (
+              <img referrerPolicy="no-referrer" src={image} alt="Foto do personagem" className="size-full object-cover" />
             ) : (
               v.avatar
             )}
@@ -154,6 +152,7 @@ export function CharacterForm({
             />
           </div>
         </div>
+        <p className="text-xs text-muted-foreground">Links externos podem revelar sua conexão ao serviço da imagem. O envio de arquivo é privado.</p>
         <div>
           <p className="mb-2 text-xs text-muted-foreground">Sem foto? Escolha um emoji.</p>
           <div className="flex flex-wrap gap-2">

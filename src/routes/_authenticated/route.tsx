@@ -1,7 +1,7 @@
 import { createFileRoute, Link, Outlet, redirect, useNavigate, useRouterState } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { LayoutDashboard, Users, UserRound, CircleUserRound } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { ChatRail, chatRailModeEnabled } from "@/components/chat-rail";
 
@@ -28,6 +28,19 @@ function Layout() {
   ] as const;
   const { queryClient } = Route.useRouteContext();
   const lastPath = useRef(pathname);
+  const [blocked,setBlocked]=useState(false);
+  useEffect(()=>{
+    let active=true;
+    const {data}=supabase.auth.onAuthStateChange((event,session)=>{
+      if (event==="SIGNED_OUT" || (event==="SIGNED_IN" && session?.user.id!==user.id)) {
+        setBlocked(true);
+        // Do not call async Supabase methods inside the auth callback.
+        void queryClient.cancelQueries();queryClient.clear();
+        setTimeout(()=>{if(active)void navigate({to:"/auth",replace:true});},0);
+      }
+    });
+    return ()=>{active=false;data.subscription.unsubscribe();};
+  },[user.id,queryClient,navigate]);
   useEffect(() => {
     if (pathname === lastPath.current) return;
     lastPath.current = pathname;
@@ -37,13 +50,16 @@ function Layout() {
   }, [pathname, user.id, queryClient]);
 
   async function signOut() {
+    setBlocked(true);
     await queryClient.cancelQueries();
     queryClient.clear();
-    await supabase.auth.signOut();
-    navigate({ to: "/auth", replace: true });
+    const {error}=await supabase.auth.signOut({scope:"local"});
+    if(error){setBlocked(false);window.alert("Não foi possível encerrar a sessão. Tente novamente.");return;}
+    void navigate({ to: "/auth", replace: true });
   }
+  if(blocked)return <main role="status" className="p-6">Encerrando a sessão…</main>;
   return (
-    <div className={`flex h-[100dvh] flex-col ${isChat ? "pt-[env(safe-area-inset-top)]" : "pt-[max(env(safe-area-inset-top),48px)]"} sm:pt-0`}>
+    <div key={user.id} className={`flex h-[100dvh] flex-col ${isChat ? "pt-[env(safe-area-inset-top)]" : "pt-[max(env(safe-area-inset-top),48px)]"} sm:pt-0`}>
       <header className={`${isChat ? "hidden sm:flex" : "flex"} shrink-0 items-center justify-between border-b border-border px-5 py-3`}>
         <Link to="/dashboard" className="font-display text-xl italic text-primary">
           Hysto

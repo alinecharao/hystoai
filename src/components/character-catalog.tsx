@@ -6,14 +6,14 @@ import { Button } from "@/components/ui/button";
 import { charactersQuery, type Character } from "@/lib/characters";
 import { supabase } from "@/integrations/supabase/client";
 
-import { characterImage } from "@/lib/character-portraits";
+import { useCharacterImage } from "@/lib/character-portraits";
 import { recentCharactersQuery } from "@/lib/recent-characters";
 
 const MULTI_STORIES_ENABLED = import.meta.env["VITE_HYSTO_MULTI_STORIES"] === "true";
 
 export function Catalog({ mineOnly = false }: { mineOnly?: boolean }) {
-  const { data } = useSuspenseQuery(charactersQuery);
   const { user } = useRouteContext({ from: "/_authenticated" });
+  const { data } = useSuspenseQuery(charactersQuery(user.id));
   const mine = data.filter((c) => c.user_id === user.id);
   const presets = data.filter((c) => !c.user_id);
   const [activeTab, setActiveTab] = useState<"all" | "mine" | "recent">("all");
@@ -113,8 +113,8 @@ export function Catalog({ mineOnly = false }: { mineOnly?: boolean }) {
 }
 
 function CharacterImage({ character, className }: { character: Character; className: string }) {
-  const image = characterImage(character);
-  if (image) return <img src={image} alt={character.name} className={`${className} object-cover object-top`} />;
+  const image = useCharacterImage(character);
+  if (image) return <img referrerPolicy="no-referrer" src={image} alt={character.name} className={`${className} object-cover object-top`} />;
   return <div className={`${className} grid place-items-center bg-secondary text-5xl`}>{character.avatar}</div>;
 }
 

@@ -13,6 +13,6 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
-  loader: ({ context }) => context.queryClient.ensureQueryData(charactersQuery),
+  loader: ({ context }) => context.queryClient.ensureQueryData(charactersQuery(context.user.id)),
   component: Catalog,
 });

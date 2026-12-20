@@ -9,14 +9,14 @@ import {
 } from "@/lib/chat-rail";
 import { supabase } from "@/integrations/supabase/client";
 
-import { characterImage } from "@/lib/character-portraits";
+import { useCharacterImage } from "@/lib/character-portraits";
 import { recentCharactersQuery } from "@/lib/recent-characters";
 
 export const chatRailModeEnabled = import.meta.env["VITE_HYSTO_MULTI_STORIES"] === "true";
 
 export function ChatRail({ userId, horizontal = false }: { userId: string; horizontal?: boolean }) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const { data: characters = [], isPending: loadingCharacters, isError: charactersError } = useQuery(charactersQuery);
+  const { data: characters = [], isPending: loadingCharacters, isError: charactersError } = useQuery(charactersQuery(userId));
   const characterIds = useMemo(() => characters.map((character) => character.id), [characters]);
 
   const { data: recent = [], isPending: loadingRecent, isError: recentError, refetch: refreshLegacy } = useQuery({
@@ -120,11 +120,11 @@ function ChatRailLink({
   item, title, active, duplicated,
 }: { item: ChatRailItem; title: string; active: boolean; duplicated: boolean }) {
   const className = `group relative block size-9 shrink-0 overflow-visible rounded-full border-[1.5px] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background ${active ? "border-primary ring-2 ring-primary/35" : "border-border/80 hover:border-primary/70"}`;
-  const image = characterImage({ image_url: item.imageUrl, name: item.characterName });
+  const image = useCharacterImage({ image_url: item.imageUrl, name: item.characterName });
   const content = (
     <>
       {image ? (
-        <img src={image} alt="" loading="lazy" className="size-full rounded-full object-cover object-top" />
+        <img referrerPolicy="no-referrer" src={image} alt="" loading="lazy" className="size-full rounded-full object-cover object-top" />
       ) : (
         <span aria-hidden="true" className="flex size-full items-center justify-center rounded-full bg-secondary text-xl">{item.avatar || "✦"}</span>
       )}

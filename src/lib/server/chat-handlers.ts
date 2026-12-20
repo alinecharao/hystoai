@@ -1,3 +1,4 @@
+import { bearerToken, readBoundedJson, safeErrorMetadata } from "@/lib/server/request-security";
 import { createClient } from "@supabase/supabase-js";
 import { createOpenAI } from "@ai-sdk/openai";
 import { generateText, streamText, type ModelMessage } from "ai";
@@ -44,7 +45,7 @@ export function createChatHandlers(mode: ChatMode) {
   const json = (status: number, error: string) =>
     new Response(JSON.stringify({ error }), {
       status,
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
     });
 
   function publicGenerationError(error: unknown): string {
@@ -244,8 +245,9 @@ export function createChatHandlers(mode: ChatMode) {
         if (mode === "story" && process.env["HYSTO_MULTI_STORIES"] !== "true") return json(404, "Histórias independentes desativadas.");
         const url = process.env["SUPABASE_URL"]!;
         const key = process.env["SUPABASE_PUBLISHABLE_KEY"]!;
-        const token = request.headers.get("authorization")?.replace("Bearer ", "");
+        const token = bearerToken(request);
         if (!token) return json(401, "Não autenticado.");
+        if(!url || !key)return json(503,"Banco não configurado.");
 
         const supabase = createClient<Database>(url, key, {
           global: { headers: { Authorization: `Bearer ${token}` } },
@@ -255,7 +257,9 @@ export function createChatHandlers(mode: ChatMode) {
         if (authErr || !claims?.claims?.sub) return json(401, "Sessão inválida.");
         const userId = claims.claims.sub;
 
-        const rawChatBody: unknown = await request.json().catch(() => null);
+        const parsed=await readBoundedJson(request,400000);
+        if(!parsed.ok)return json(parsed.status,parsed.error);
+        const rawChatBody=parsed.value;
         if (!rawChatBody || typeof rawChatBody !== "object" || Array.isArray(rawChatBody)) {
           return json(400, "Solicitação de mensagem inválida.");
         }
@@ -307,7 +311,7 @@ export function createChatHandlers(mode: ChatMode) {
           .eq("id", clientMessageId)
           .eq("user_id", userId)
           .maybeSingle();
-        if (previousSendError) return json(500, previousSendError.message);
+        if (previousSendError) return json(503, "Não foi possível verificar o envio.");
         if (previousSend) {
           return json(409, "Este envio já foi registrado. Atualize o histórico antes de tentar novamente.");
         }
@@ -328,7 +332,7 @@ export function createChatHandlers(mode: ChatMode) {
           .select("*")
           .eq("id", body.characterId)
           .maybeSingle();
-        if (!character) return json(404, "Personagem não encontrado.");
+        if (!character || (character.user_id !== null && character.user_id !== userId)) return json(404, "Personagem não encontrado.");
 
         const { data: history, error: histErr } = await scopeConversation(supabase
           .from("messages")
@@ -338,7 +342,7 @@ export function createChatHandlers(mode: ChatMode) {
           .order("created_at", { ascending: false })
           .order("id", { ascending: false })
           .limit(80);
-        if (histErr) return json(500, histErr.message);
+        if (histErr) return json(503, "Não foi possível consultar o histórico.");
 
         // Alternatives never update or replace the original messages row.
         // Only the latest persisted assistant response is eligible.
@@ -390,7 +394,7 @@ export function createChatHandlers(mode: ChatMode) {
               source_version_id: "source_version_id" in data ? data.source_version_id : null};
           }
         } catch (error) {
-          console.warn("story_memory_read_failed", error);
+          console.warn("story_memory_read_failed", safeErrorMetadata(error));
         }
 
         const COMMANDS: Record<string, string> = {
@@ -713,6 +717,12 @@ export function createChatHandlers(mode: ChatMode) {
           return json(413, "A mensagem não cabe integralmente no contexto disponível neste provedor. Nenhuma parte foi cortada ou salva. Selecione outro provedor.");
         }
 
+        // Durable per-account budget, across workers and stories. Fail closed
+        // before append or model generation when the migration is unavailable.
+        const {data:reserved,error:limitError}=await supabase.rpc("reserve_ai_request",{p_operation:"chat"});
+        if(limitError)return json(503,"Limite seguro de geração indisponível. Nenhuma mensagem foi enviada.");
+        if(!reserved)return json(429,"Limite de solicitações desta conta nesta hora atingido. Tente novamente mais tarde.");
+
         // Preflight the provider selection before persisting a new user turn.
         // A configuration/quota failure must not strand a message pending when
         // generation never had a chance to begin. Server-side RPCs still
@@ -796,7 +806,7 @@ export function createChatHandlers(mode: ChatMode) {
                   // Should be caught before append; never truncate a user
                   // message after it has been persisted.
                   return new Response(JSON.stringify({ error: "A mensagem completa ultrapassa o limite de contexto do Groq." }), {
-                    status: 413, headers: { "Content-Type": "application/json" },
+                    status: 413, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
                   });
                 }
                 const groqMaxCompletionTokens = Math.min(
@@ -1008,7 +1018,7 @@ export function createChatHandlers(mode: ChatMode) {
 
             }
           } catch (error) {
-            console.warn("story_memory_update_skipped", error instanceof Error ? error.message : String(error));
+            console.warn("story_memory_update_skipped", safeErrorMetadata(error));
           }
         };
 
@@ -1047,7 +1057,7 @@ export function createChatHandlers(mode: ChatMode) {
           if (regenerating) regenerationClaimToken = claim;
           else recoveryClaimToken = claim;
         } catch (claimException) {
-          console.error("chat_generation_claim_exception", claimException);
+          console.error("chat_generation_claim_exception", safeErrorMetadata(claimException));
           return json(503, "Não foi possível verificar a geração. Sua mensagem foi preservada.");
         }
 
@@ -1072,7 +1082,7 @@ export function createChatHandlers(mode: ChatMode) {
           } catch (releaseError) {
             // Lease expiration is the fallback if the release RPC is unreachable.
             // A cleanup failure must not invalidate an already saved reply.
-            console.warn("chat_recovery_release_exception", releaseError);
+            console.warn("chat_recovery_release_exception", safeErrorMetadata(releaseError));
           }
         };
         if (request.signal.aborted) {
@@ -1138,7 +1148,7 @@ export function createChatHandlers(mode: ChatMode) {
                 }
                 if (error) {
                   console.error("Falha ao salvar resposta:", {
-                    message: error.message,
+
                     code: error.code,
                     finishReason,
                     characterId: character.id,
@@ -1154,7 +1164,7 @@ export function createChatHandlers(mode: ChatMode) {
                   // HYSTO_AUTO_STORY_MEMORY=true in server configuration.
                   if (process.env["HYSTO_AUTO_STORY_MEMORY"] === "true") {
                     void updateStoryMemory(cleanedReply, savedMessage.id)
-                      .catch((error) => console.warn("story_memory_background_failed", error));
+                      .catch((error) => console.warn("story_memory_background_failed", safeErrorMetadata(error)));
                   }
                 }
               } finally {
@@ -1163,7 +1173,7 @@ export function createChatHandlers(mode: ChatMode) {
               }
             },
             onError: async (event) => {
-              console.error("Falha durante o streaming do Hysto:", event.error);
+              console.error("Falha durante o streaming do Hysto:", safeErrorMetadata(event.error));
               await releaseRecoveryClaim();
             },
             });
@@ -1171,13 +1181,14 @@ export function createChatHandlers(mode: ChatMode) {
           // A synchronous model/stream setup failure must not hold the lease
           // for five minutes or strand the pending user message unnecessarily.
           await releaseRecoveryClaim();
-          console.error("chat_stream_setup_failed", streamSetupError);
+          console.error("chat_stream_setup_failed", safeErrorMetadata(streamSetupError));
           return json(503, "Não foi possível iniciar a resposta. Sua mensagem foi preservada.");
         }
         try {
           return result.toUIMessageStreamResponse({
+            headers: {"Cache-Control":"no-store"},
             onError: (e) => {
-              console.error("Erro ao converter stream para UI:", e);
+              console.error("Erro ao converter stream para UI:", safeErrorMetadata(e));
               return publicGenerationError(e);
             },
           });
@@ -1185,7 +1196,7 @@ export function createChatHandlers(mode: ChatMode) {
           // Stream response construction may fail before onError is registered.
           // Do not leave the pending turn locked until lease expiration.
           await releaseRecoveryClaim();
-          console.error("chat_stream_response_failed", responseError);
+          console.error("chat_stream_response_failed", safeErrorMetadata(responseError));
           return json(503, "Não foi possível iniciar a resposta. Sua mensagem foi preservada.");
         }
       },

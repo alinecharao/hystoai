@@ -55,7 +55,7 @@ describe("independent manual summary",()=>{
     expect((await post({characterId:character,storyId:story})).status).toBe(200);
     expect(state.generate.mock.calls[0]?.[0].prompt).toContain("versão escolhida");
     expect(state.generate.mock.calls[0]?.[0].prompt).not.toContain("original descartado");
-    expect(calls[0]).toMatchObject({name:"commit_story_memory_from_snapshot",args:{p_story_id:story,p_message_ids:[assistant,userTurn],p_version_ids:[version]}});
+    expect(calls[1]).toMatchObject({name:"commit_story_memory_from_snapshot",args:{p_story_id:story,p_message_ids:[assistant,userTurn],p_version_ids:[version]}});
     expect(filtersSeen.filter(f=>f["table"]!=="stories").every(f=>f["story_id"]===story&&f["user_id"]===user)).toBe(true);
   });
 });
@@ -66,5 +66,5 @@ it("uses the version-aware legacy RPC with the same isolated snapshot",async()=>
   state.generate.mockResolvedValue({text:JSON.stringify({summary:"resumo",scene:"cena",known_facts:"fatos"})});
   expect((await post({characterId:character})).status).toBe(200);
   expect(state.generate.mock.calls[0]?.[0].prompt).toContain("versão escolhida");
-  expect(calls[0]).toMatchObject({name:"commit_legacy_memory_from_snapshot",args:{p_story_id:character,p_message_ids:[assistant,userTurn],p_version_ids:[version]}});
+  expect(calls[1]).toMatchObject({name:"commit_legacy_memory_from_snapshot",args:{p_story_id:character,p_message_ids:[assistant,userTurn],p_version_ids:[version]}});
 });

@@ -1,3 +1,4 @@
+import { bearerToken, readBoundedJson } from "@/lib/server/request-security";
 import { createFileRoute } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
@@ -7,7 +8,7 @@ import { createChatHandlers } from "@/lib/server/chat-handlers";
 const json = (status: number, error: string) =>
   new Response(JSON.stringify({ error }), {
     status,
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
   });
 
 export const Route = createFileRoute("/api/story-chat")({
@@ -16,14 +17,17 @@ export const Route = createFileRoute("/api/story-chat")({
       ...createChatHandlers("story"),
       DELETE: async ({ request }) => {
         if (process.env["HYSTO_MULTI_STORIES"] !== "true") return json(404,"Histórias independentes desativadas.");
-        const token=request.headers.get("authorization")?.replace(/^Bearer /i,"");
+        const token=bearerToken(request);
         if(!token)return json(401,"Não autenticado.");
-        const raw:unknown=await request.json().catch(()=>null);
+        const parsed=await readBoundedJson(request,16000);
+        if(!parsed.ok)return json(parsed.status,parsed.error);
+        const raw=parsed.value;
         if(!raw||typeof raw!=="object"||Array.isArray(raw))return json(400,"Exclusão inválida.");
         const body=raw as Record<string,unknown>;
         const deletion=parseChatDeletion(raw),storyId=body["storyId"];
         if(!deletion||typeof storyId!=="string"||!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(storyId))
           return json(400,"Identificadores de exclusão inválidos.");
+        if(!process.env["SUPABASE_URL"] || !process.env["SUPABASE_PUBLISHABLE_KEY"])return json(503,"Banco não configurado.");
         const supabase=createClient<Database>(process.env["SUPABASE_URL"]!,process.env["SUPABASE_PUBLISHABLE_KEY"]!,{
           global:{headers:{Authorization:`Bearer ${token}`}},
           auth:{persistSession:false,autoRefreshToken:false},

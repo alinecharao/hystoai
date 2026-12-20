@@ -41,7 +41,7 @@ function AuthPage() {
         const { data, error } = await supabase.auth.getUser();
         if (active && !error && data.user) navigate({ to: "/dashboard", replace: true });
       } catch (error) {
-        console.warn("hysto_auth_session_check_failed", error);
+        console.warn("hysto_auth_session_check_failed");
       }
     };
     void checkUser();
@@ -83,7 +83,7 @@ function AuthPage() {
         else await navigate({ to: "/dashboard", replace: true });
       }
     } catch (error) {
-      console.warn("hysto_auth_request_failed", error);
+      console.warn("hysto_auth_request_failed");
       setMsg(describeAuthError(error));
     } finally {
       // Network failures and provider exceptions must never leave login locked.
@@ -101,7 +101,7 @@ function AuthPage() {
       });
       if (result.error) setMsg(describeAuthError(result.error));
     } catch (error) {
-      console.warn("hysto_google_auth_failed", error);
+      console.warn("hysto_google_auth_failed");
       setMsg(describeAuthError(error));
     } finally {
       setBusy(false);

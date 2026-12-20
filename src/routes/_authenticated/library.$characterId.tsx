@@ -13,7 +13,7 @@ export const Route = createFileRoute("/_authenticated/library/$characterId")({
   loader: async ({ context, params }) => {
     if (import.meta.env["VITE_HYSTO_MULTI_STORIES"] !== "true") throw redirect({ to:"/dashboard" });
     await Promise.all([
-      context.queryClient.ensureQueryData(characterQuery(params.characterId)),
+      context.queryClient.ensureQueryData(characterQuery(params.characterId,context.user.id)),
       context.queryClient.fetchQuery(storiesForCharacterQuery(context.user.id,params.characterId)),
     ]);
   },
@@ -23,7 +23,7 @@ export const Route = createFileRoute("/_authenticated/library/$characterId")({
 function LibraryPage() {
   const { characterId } = Route.useParams();
   const { user } = Route.useRouteContext();
-  const { data: character } = useSuspenseQuery(characterQuery(characterId));
+  const { data: character } = useSuspenseQuery(characterQuery(characterId,user.id));
   const { data: stories } = useSuspenseQuery(storiesForCharacterQuery(user.id,characterId));
   const qc = useQueryClient();
   const navigate = useNavigate();

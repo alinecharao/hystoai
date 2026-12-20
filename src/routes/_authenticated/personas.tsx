@@ -1,3 +1,4 @@
+import { portraitReference, usePrivatePortrait } from "@/lib/private-portraits";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Plus, Pencil, Trash2, UserRound } from "lucide-react";
@@ -30,6 +31,7 @@ function PersonasPage() {
   const [editing, setEditing] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [photoUrl, setPhotoUrl] = useState("");
+  const privatePreview=usePrivatePortrait(photoUrl,"persona-photos");
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [gender, setGender] = useState("");
@@ -96,7 +98,7 @@ function PersonasPage() {
           .upload(path, photoFile, { contentType: photoFile.type, upsert: false });
         if (uploadError) throw new Error("Falha no upload da foto: " + uploadError.message);
         uploadedPath = path;
-        resolvedPhotoUrl = supabase.storage.from("persona-photos").getPublicUrl(path).data.publicUrl;
+        resolvedPhotoUrl = portraitReference("persona-photos",path);
       }
 
       const payload = {
@@ -162,7 +164,7 @@ function PersonasPage() {
           <div className="grid gap-3 sm:grid-cols-2">
             {items.map((persona) => (
               <article key={persona.id} className="rounded-xl border bg-card p-5">
-                <div className="flex items-center gap-3">{persona.photo_url && <img src={persona.photo_url} alt="" className="size-14 rounded-full object-cover" />}<div><h2 className="font-semibold">{persona.name}</h2><p className="text-xs text-muted-foreground">{[persona.gender, persona.age ? `${persona.age} anos` : ""].filter(Boolean).join(" · ")} {persona.is_default ? "· Padrão" : ""}</p></div></div>
+                <div className="flex items-center gap-3"><PersonaPortrait value={persona.photo_url}/><div><h2 className="font-semibold">{persona.name}</h2><p className="text-xs text-muted-foreground">{[persona.gender, persona.age ? `${persona.age} anos` : ""].filter(Boolean).join(" · ")} {persona.is_default ? "· Padrão" : ""}</p></div></div>
                 <p className="mt-2 line-clamp-4 whitespace-pre-wrap text-sm text-muted-foreground">{persona.role_description || persona.description || "Sem descrição."}</p>
                 <div className="mt-4 flex gap-2">
                   <Button size="sm" variant="outline" onClick={() => edit(persona)}><Pencil className="size-4" /> Editar</Button>
@@ -193,7 +195,7 @@ function PersonasPage() {
             }} />
             <span className="block text-xs text-muted-foreground">JPG, PNG ou WebP, até 5 MB.</span>
           </label>
-          {(photoPreview || photoUrl) && <img src={photoPreview || photoUrl} alt="Prévia da persona" className="size-20 rounded-full object-cover" />}
+          {(photoPreview || privatePreview) && <img referrerPolicy="no-referrer" src={photoPreview || privatePreview} alt="Prévia da persona" className="size-20 rounded-full object-cover" />}
           <label className="space-y-1 text-sm">Ou use uma URL de imagem<Input value={photoUrl} onChange={(e) => { setPhotoUrl(e.target.value); setPhotoFile(null); setPhotoPreview(null); }} placeholder="https://..." /></label>
           <label className="space-y-1 text-sm">Nome<Input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} /></label>
           <div className="grid grid-cols-2 gap-3">
@@ -210,4 +212,9 @@ function PersonasPage() {
       </Dialog>
     </div>
   );
+}
+
+function PersonaPortrait({value}:{value:string}) {
+  const src=usePrivatePortrait(value,"persona-photos");
+  return src?<img referrerPolicy="no-referrer" src={src} alt="" className="size-14 rounded-full object-cover"/>:null;
 }

@@ -657,6 +657,14 @@ export type Database = {
         Args: { p_claim_token: string; p_user_message_id: string }
         Returns: boolean
       }
+      reserve_ai_request: {
+        Args: { p_operation: string }
+        Returns: boolean
+      }
+      reserve_visual_generation_for_user: {
+        Args: { p_user_id: string; p_request_id: string }
+        Returns: boolean
+      }
       reserve_visual_generation: {
         Args: { p_request_id: string }
         Returns: boolean

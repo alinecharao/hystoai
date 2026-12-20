@@ -37,7 +37,7 @@ function NotFoundComponent() {
 }
 
 function ErrorComponent({ error, reset }: ErrorComponentProps) {
-  console.error(error);
+  console.error("hysto_ui_error");
   const router = useRouter();
   const staleModule = isStaleModuleImportFailure(error);
   useEffect(() => {
