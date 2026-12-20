@@ -54,12 +54,18 @@ export function parseServerMessageKey(encoded: string): Buffer {
 
 const validUuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const validEntities: readonly StoryCipherEntity[] = [
-  "message", "assistant_version", "manual_note",
-  "checkpoint_summary", "checkpoint_scene", "checkpoint_facts",
+  "message",
+  "assistant_version",
+  "manual_note",
+  "checkpoint_summary",
+  "checkpoint_scene",
+  "checkpoint_facts",
 ];
 
 function authenticatedContext(context: StoryCipherContext): Buffer {
-  if (![context.userId, context.storyId, context.recordId].every((value) => validUuid.test(value))) {
+  if (
+    ![context.userId, context.storyId, context.recordId].every((value) => validUuid.test(value))
+  ) {
     throw new Error("Invalid story encryption identity.");
   }
   if (!validEntities.includes(context.entity)) {
@@ -67,10 +73,16 @@ function authenticatedContext(context: StoryCipherContext): Buffer {
   }
   // Authenticated additional data means moving a ciphertext to a different
   // owner, story, row or entity invalidates its GCM authentication tag.
-  return Buffer.from(JSON.stringify([
-    "hysto-v1", context.userId.toLowerCase(), context.storyId.toLowerCase(),
-    context.recordId.toLowerCase(), context.entity,
-  ]), "utf8");
+  return Buffer.from(
+    JSON.stringify([
+      "hysto-v1",
+      context.userId.toLowerCase(),
+      context.storyId.toLowerCase(),
+      context.recordId.toLowerCase(),
+      context.entity,
+    ]),
+    "utf8",
+  );
 }
 
 function decodeSegment(value: string, allowEmpty = false): Buffer {
@@ -110,11 +122,14 @@ export function encryptStoryText(
   const cipher = createCipheriv("aes-256-gcm", key, iv, { authTagLength: TAG_BYTES });
   cipher.setAAD(authenticatedContext(context));
   const data = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
-  return STORY_CIPHER_PREFIX + [
-    iv.toString("base64url"),
-    cipher.getAuthTag().toString("base64url"),
-    data.toString("base64url"),
-  ].join(":");
+  return (
+    STORY_CIPHER_PREFIX +
+    [
+      iv.toString("base64url"),
+      cipher.getAuthTag().toString("base64url"),
+      data.toString("base64url"),
+    ].join(":")
+  );
 }
 
 export function decryptStoryText(
@@ -132,8 +147,11 @@ export function decryptStoryText(
   const iv = decodeSegment(encodedIv!);
   const tag = decodeSegment(encodedTag!);
   const encrypted = decodeSegment(encodedData!, true);
-  if (iv.length !== IV_BYTES || tag.length !== TAG_BYTES ||
-      encrypted.length > MAX_PLAINTEXT_BYTES + TAG_BYTES) {
+  if (
+    iv.length !== IV_BYTES ||
+    tag.length !== TAG_BYTES ||
+    encrypted.length > MAX_PLAINTEXT_BYTES + TAG_BYTES
+  ) {
     throw new Error("Invalid encrypted message envelope.");
   }
   const decipher = createDecipheriv("aes-256-gcm", key, iv, { authTagLength: TAG_BYTES });

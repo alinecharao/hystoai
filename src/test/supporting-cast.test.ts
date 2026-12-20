@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-  buildSupportingCastPolicy, DEFAULT_SUPPORTING_CAST_MODE,
-  parseSupportingCastMode, supportingCastStorageKey, SUPPORTING_CAST_LABELS,
+  buildSupportingCastPolicy,
+  DEFAULT_SUPPORTING_CAST_MODE,
+  parseSupportingCastMode,
+  supportingCastStorageKey,
+  SUPPORTING_CAST_LABELS,
 } from "@/lib/supporting-cast";
 
 describe("supporting cast dialogue controls", () => {
@@ -16,7 +19,7 @@ describe("supporting cast dialogue controls", () => {
   });
 
   it("applies secondary dialogue without inventing characters or speaking for the user", () => {
-    const prompt=buildSupportingCastPolicy("participative");
+    const prompt = buildSupportingCastPolicy("participative");
     expect(prompt).toContain('mode="participative"');
     expect(prompt).toContain("ESTABELECIDA");
     expect(prompt).toContain("NÃO acrescente terceiros");
@@ -26,7 +29,7 @@ describe("supporting cast dialogue controls", () => {
   });
 
   it("preserves labels and does not confuse internal thoughts with audible dialogue", () => {
-    const prompt=buildSupportingCastPolicy("balanced");
+    const prompt = buildSupportingCastPolicy("balanced");
     expect(prompt).toContain("quem fala".toUpperCase());
     expect(prompt).toContain("aspas para falas");
     expect(prompt).toContain("Não leem pensamentos");
@@ -47,8 +50,8 @@ describe("supporting cast dialogue controls", () => {
   });
 
   it("isolates setting across users and independent stories", () => {
-    const a=supportingCastStorageKey("user-a","story-a");
-    expect(a).not.toBe(supportingCastStorageKey("user-a","story-b"));
-    expect(a).not.toBe(supportingCastStorageKey("user-b","story-a"));
+    const a = supportingCastStorageKey("user-a", "story-a");
+    expect(a).not.toBe(supportingCastStorageKey("user-a", "story-b"));
+    expect(a).not.toBe(supportingCastStorageKey("user-b", "story-a"));
   });
 });

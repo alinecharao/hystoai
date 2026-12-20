@@ -6,14 +6,42 @@ const exportSample: StoryExport = {
   exported_at: "2026-10-24T18:00:00.000Z",
   character: { id: "chr", name: "Christopher Willians" },
   messages: [
-    { id: "u1", role: "user", content: "Minha fala", created_at: "2026-10-24T18:00:00Z", reply_to_message_id: null, client_message_id: "u1" },
-    { id: "a1", role: "assistant", content: "Texto original", created_at: "2026-10-24T18:00:01Z", reply_to_message_id: "u1", client_message_id: null },
+    {
+      id: "u1",
+      role: "user",
+      content: "Minha fala",
+      created_at: "2026-10-24T18:00:00Z",
+      reply_to_message_id: null,
+      client_message_id: "u1",
+    },
+    {
+      id: "a1",
+      role: "assistant",
+      content: "Texto original",
+      created_at: "2026-10-24T18:00:01Z",
+      reply_to_message_id: "u1",
+      client_message_id: null,
+    },
   ],
   assistant_versions: [
-    { id: "v1", assistant_message_id: "a1", content: "Versão descartada", is_selected: false, created_at: "2026-10-24T18:00:02Z" },
-    { id: "v2", assistant_message_id: "a1", content: "Versão escolhida", is_selected: true, created_at: "2026-10-24T18:00:03Z" },
+    {
+      id: "v1",
+      assistant_message_id: "a1",
+      content: "Versão descartada",
+      is_selected: false,
+      created_at: "2026-10-24T18:00:02Z",
+    },
+    {
+      id: "v2",
+      assistant_message_id: "a1",
+      content: "Versão escolhida",
+      is_selected: true,
+      created_at: "2026-10-24T18:00:03Z",
+    },
   ],
-  curated_notes: [{ id: "n1", category: "private", body: "Ele não sabe o segredo", source_message_id: "u1" }],
+  curated_notes: [
+    { id: "n1", category: "private", body: "Ele não sabe o segredo", source_message_id: "u1" },
+  ],
 };
 
 describe("Story export", () => {

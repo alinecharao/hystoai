@@ -10,11 +10,11 @@ describe("Lossless Groq narrative context", () => {
 
   it("retains the exact full latest user narrative, even across many paragraphs", () => {
     const original =
-      'Assim que as portas do elevador se fecharam, Christopher partiu.\n\n' +
-      'As quatro crianças ficaram comigo.\n\n' +
-      '“Vamos pra sala da mamãe?”\n\n' +
-      '*Eu guiei as quatro crianças pelo corredor.*\n\n' +
-      '“Vão reto que vocês chegam.”\n\n' +
+      "Assim que as portas do elevador se fecharam, Christopher partiu.\n\n" +
+      "As quatro crianças ficaram comigo.\n\n" +
+      "“Vamos pra sala da mamãe?”\n\n" +
+      "*Eu guiei as quatro crianças pelo corredor.*\n\n" +
+      "“Vão reto que vocês chegam.”\n\n" +
       "Eles chegaram antes de mim e entrei na reunião.";
     const messages = [
       { role: "system", content: "Long general prompt that gets replaced" },
@@ -69,7 +69,9 @@ describe("Lossless Groq narrative context", () => {
 
   it("rejects an empty system or malformed budget", () => {
     expect(selectGroqNarrativeMessages([{ role: "user", content: "ola" }], "", 20)).toBeNull();
-    expect(selectGroqNarrativeMessages([{ role: "user", content: "ola" }], system, Number.NaN)).toBeNull();
+    expect(
+      selectGroqNarrativeMessages([{ role: "user", content: "ola" }], system, Number.NaN),
+    ).toBeNull();
   });
 });
 
@@ -106,7 +108,9 @@ describe("Compact narrative truth hierarchy", () => {
 
   it("retains memory checkpoint when no curated notes exist", () => {
     const prompt = buildCompactNarrativeSystem({
-      ...config, curatedMemory: "", thoughtsEnabled: false,
+      ...config,
+      curatedMemory: "",
+      thoughtsEnabled: false,
     });
     expect(prompt).toContain("FATOS ESTABELECIDOS:");
     expect(prompt).toContain("Resumo antigo divergente");

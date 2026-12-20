@@ -19,7 +19,9 @@ export function toPersistedChatMessages(rows: readonly PersistedMessageSnapshot[
 }
 
 /** Only the newest saved turn can be recovered; never retry older user turns. */
-export function latestPendingUserTurn<T extends PersistedMessageSnapshot>(rows: readonly T[]): T | null {
+export function latestPendingUserTurn<T extends PersistedMessageSnapshot>(
+  rows: readonly T[],
+): T | null {
   const last = rows.at(-1);
   return last?.role === "user" ? last : null;
 }
@@ -28,7 +30,10 @@ export function latestPendingUserTurn<T extends PersistedMessageSnapshot>(rows: 
  * A client request can fail before INSERT. Only restore a draft after a
  * successful server read proves its specific user turn was not saved.
  */
-export function hasPersistedUserTurn(rows: readonly PersistedMessageSnapshot[], clientMessageId: string): boolean {
+export function hasPersistedUserTurn(
+  rows: readonly PersistedMessageSnapshot[],
+  clientMessageId: string,
+): boolean {
   return rows.some((row) => row.id === clientMessageId && row.role === "user");
 }
 

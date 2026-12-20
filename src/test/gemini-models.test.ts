@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_GEMINI_MODELS, getGeminiModelCandidates, isGeminiModelUnavailableError } from "@/lib/ai/gemini-models";
+import {
+  DEFAULT_GEMINI_MODELS,
+  getGeminiModelCandidates,
+  isGeminiModelUnavailableError,
+} from "@/lib/ai/gemini-models";
 
 describe("Gemini fallback model selection", () => {
   it("includes only documented stable Flash text models by default", () => {
@@ -13,7 +17,12 @@ describe("Gemini fallback model selection", () => {
   });
 
   it("allows explicit model priority without duplicate attempts", () => {
-    expect(getGeminiModelCandidates("gemini-3.1-flash-lite", "gemini-3.6-flash, gemini-3.1-pro-preview, gemini-3.6-flash")).toEqual([
+    expect(
+      getGeminiModelCandidates(
+        "gemini-3.1-flash-lite",
+        "gemini-3.6-flash, gemini-3.1-pro-preview, gemini-3.6-flash",
+      ),
+    ).toEqual([
       "gemini-3.1-flash-lite",
       "gemini-3.6-flash",
       "gemini-3.1-pro-preview",
@@ -23,7 +32,9 @@ describe("Gemini fallback model selection", () => {
   });
 
   it("ignores empty and malformed configuration entries", () => {
-    expect(getGeminiModelCandidates("", " , not-a-model, gemini-3.5-flash-lite,\ngemini-3.8-flash ")).toEqual([
+    expect(
+      getGeminiModelCandidates("", " , not-a-model, gemini-3.5-flash-lite,\ngemini-3.8-flash "),
+    ).toEqual([
       "gemini-3.5-flash-lite",
       "gemini-3.8-flash",
       "gemini-3.6-flash",
@@ -34,8 +45,15 @@ describe("Gemini fallback model selection", () => {
 
 describe("Gemini model unavailable fallback", () => {
   it("retries a known missing-model HTTP 400", () => {
-    expect(isGeminiModelUnavailableError(400, '{"error":{"message":"models/gemini-3.8-flash is not found for API version v1beta"}}')).toBe(true);
-    expect(isGeminiModelUnavailableError(400, "The model is not available in this project")).toBe(true);
+    expect(
+      isGeminiModelUnavailableError(
+        400,
+        '{"error":{"message":"models/gemini-3.8-flash is not found for API version v1beta"}}',
+      ),
+    ).toBe(true);
+    expect(isGeminiModelUnavailableError(400, "The model is not available in this project")).toBe(
+      true,
+    );
   });
 
   it("does not retry a generic bad request or a safety error", () => {

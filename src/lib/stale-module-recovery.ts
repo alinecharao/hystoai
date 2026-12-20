@@ -11,7 +11,9 @@ let installed = false;
 
 export function isStaleModuleImportFailure(error: unknown): boolean {
   const message = error instanceof Error ? error.message : typeof error === "string" ? error : "";
-  return /failed to fetch dynamically imported module|importing a module script failed|error loading dynamically imported module|loading chunk [\w-]+ failed|failed to preload (?:css|module)/i.test(message);
+  return /failed to fetch dynamically imported module|importing a module script failed|error loading dynamically imported module|loading chunk [\w-]+ failed|failed to preload (?:css|module)/i.test(
+    message,
+  );
 }
 
 export function canAttemptModuleReload(lastReload: string | null, now: number): boolean {

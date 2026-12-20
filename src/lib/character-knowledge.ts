@@ -15,7 +15,7 @@ export const CHARACTER_KNOWLEDGE_LABELS: Record<CharacterKnowledgeMode, string> 
 
 export function parseCharacterKnowledgeMode(value: unknown): CharacterKnowledgeMode {
   return typeof value === "string" && CHARACTER_KNOWLEDGE_MODES.some((mode) => mode === value)
-    ? value as CharacterKnowledgeMode
+    ? (value as CharacterKnowledgeMode)
     : DEFAULT_CHARACTER_KNOWLEDGE_MODE;
 }
 

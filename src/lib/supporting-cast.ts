@@ -16,7 +16,7 @@ export const SUPPORTING_CAST_LABELS: Record<SupportingCastMode, string> = {
 
 export function parseSupportingCastMode(value: unknown): SupportingCastMode {
   return typeof value === "string" && SUPPORTING_CAST_MODES.some((mode) => mode === value)
-    ? value as SupportingCastMode
+    ? (value as SupportingCastMode)
     : DEFAULT_SUPPORTING_CAST_MODE;
 }
 
@@ -27,7 +27,7 @@ export function supportingCastStorageKey(userId: string, conversationId: string)
 const GUARDRAILS = [
   "PERSONAGENS SECUNDÁRIOS: você pode escrever falas, gestos e reações de personagens secundários sob controle da IA, além do personagem principal, quando a presença deles estiver ESTABELECIDA no local e no momento atuais pelo histórico ou cânone aplicável.",
   "ELENCO CONFIRMADO: se só o protagonista da IA e a persona do usuário estiverem presentes, NÃO acrescente terceiros apenas para produzir diálogo. Personagens de outra cena, outro lugar, outra história ou apenas mencionados não podem conversar como se estivessem presentes; não simule chamadas, mensagens, vozes distantes ou chegadas para contornar isso. Só introduza novos participantes se o usuário solicitar ou a cena já tiver uma transição narrativa plausível e explicitamente estabelecida.",
-  "IDENTIDADES E VOZES: cada participante tem voz, motivação, relação, idade, conhecimento e maneira de reagir próprios. Não troque nomes, papéis, parentescos, falas ou conhecimentos. Identifique claramente QUEM FALA, por exemplo, *Luca inclinou a cabeça.* seguido num novo parágrafo de \"Você viu isso?\". Use sempre aspas para falas e asteriscos para ações; nunca atribua a fala ao personagem errado.",
+  'IDENTIDADES E VOZES: cada participante tem voz, motivação, relação, idade, conhecimento e maneira de reagir próprios. Não troque nomes, papéis, parentescos, falas ou conhecimentos. Identifique claramente QUEM FALA, por exemplo, *Luca inclinou a cabeça.* seguido num novo parágrafo de "Você viu isso?". Use sempre aspas para falas e asteriscos para ações; nunca atribua a fala ao personagem errado.',
   "PONTO DE VISTA E PRIVACIDADE: personagens secundários só respondem ao que efetivamente presenciaram ou ouviram. Não leem pensamentos, memórias privadas ou conversas que ocorreram em sua ausência. Não tratem narração do usuário como diálogo audível.",
   "INTERIORIDADE DOS SECUNDÁRIOS: mostre personagens secundários por suas falas, gestos, expressões e ações observáveis. NÃO gere blocos de pensamento, monólogos internos ou acesso direto à mente de coadjuvantes; a opção de pensamentos, quando ativa, pertence apenas ao personagem principal da IA E SOMENTE quando ele está presente na cena em foco.",
   "PERSONAGEM PRINCIPAL AUSENTE: se a última ação do usuário situar a cena com a persona e/ou secundários, mas o personagem principal da IA estiver em outro lugar, não gere pensamentos dele, nem corte para seu ponto de vista apenas para inserir monólogo. Não o faça ouvir, observar ou saber o que ocorre ali. Só mude explicitamente o foco para ele quando o usuário efetivamente narrar essa transição.",

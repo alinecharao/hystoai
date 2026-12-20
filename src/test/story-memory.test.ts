@@ -29,7 +29,9 @@ describe("Long-term continuity", () => {
   it("rejects checkpoints referencing deleted messages or discarded alternatives", () => {
     expect(selectSafeStoryMemory(previous, false, false, 1)).toBeNull();
     expect(selectSafeStoryMemory(previous, true, true, 0)).toBeNull();
-    expect(selectSafeStoryMemory({ ...previous, last_processed_message_id: null }, true, false, 0)).toBeNull();
+    expect(
+      selectSafeStoryMemory({ ...previous, last_processed_message_id: null }, true, false, 0),
+    ).toBeNull();
   });
 });
 
@@ -45,7 +47,12 @@ describe("Memory update provenance", () => {
       { id: "user-2", role: "user", content: "Agora" },
       { id: "assistant-2", role: "assistant", content: "Seguimos" },
     );
-    expect(latest.map((item) => item.id)).toEqual(["user-1", "assistant-1", "user-2", "assistant-2"]);
+    expect(latest.map((item) => item.id)).toEqual([
+      "user-1",
+      "assistant-1",
+      "user-2",
+      "assistant-2",
+    ]);
     expect(latest.filter((turn) => turn.id === "user-2")).toHaveLength(1);
   });
 
@@ -61,19 +68,28 @@ describe("Memory update provenance", () => {
 
   it("bounds only the sent history, not the underlying stored history", () => {
     const history = Array.from({ length: 30 }, (_, index) => ({
-      id: String(index), role: "assistant", content: "Texto",
+      id: String(index),
+      role: "assistant",
+      content: "Texto",
     }));
-    expect(buildStoryMemoryHistory(history,
-      { id: "u", role: "user", content: "Pergunta" },
-      { id: "a", role: "assistant", content: "Resposta" },
-    )).toHaveLength(24);
+    expect(
+      buildStoryMemoryHistory(
+        history,
+        { id: "u", role: "user", content: "Pergunta" },
+        { id: "a", role: "assistant", content: "Resposta" },
+      ),
+    ).toHaveLength(24);
     expect(history).toHaveLength(30);
   });
 });
 
 describe("Validated legacy memory fields", () => {
   it("accepts the three existing text columns without schema migration", () => {
-    expect(readStoryMemoryJson('{"summary":"FATOS: Aline é designer","scene":"No escritório","known_facts":"Christopher ouviu a apresentação"}')).toEqual({
+    expect(
+      readStoryMemoryJson(
+        '{"summary":"FATOS: Aline é designer","scene":"No escritório","known_facts":"Christopher ouviu a apresentação"}',
+      ),
+    ).toEqual({
       summary: "FATOS: Aline é designer",
       scene: "No escritório",
       known_facts: "Christopher ouviu a apresentação",
@@ -84,6 +100,10 @@ describe("Validated legacy memory fields", () => {
     expect(readStoryMemoryJson("not JSON")).toBeNull();
     expect(readStoryMemoryJson("[]")).toBeNull();
     expect(readStoryMemoryJson('{"summary":"ok","scene":"ok"}')).toBeNull();
-    expect(readStoryMemoryJson(JSON.stringify({ summary: "a".repeat(2401), scene: "", known_facts: "" }))).toBeNull();
+    expect(
+      readStoryMemoryJson(
+        JSON.stringify({ summary: "a".repeat(2401), scene: "", known_facts: "" }),
+      ),
+    ).toBeNull();
   });
 });

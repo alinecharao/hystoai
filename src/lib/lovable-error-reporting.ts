@@ -27,10 +27,18 @@ declare global {
 export function reportLovableError(error: unknown, context: Record<string, unknown> = {}) {
   if (typeof window === "undefined") return;
   // Never include exception text, stack, full URL or user-supplied context.
-  const status=error instanceof Response?error.status:undefined;
-  const safe=new Error("Falha na interface Hysto" + (status ? ` (${status})` : ""));
-  window.__lovableEvents?.captureException?.(safe, {
-    source:"react_error_boundary", boundary:context["boundary"]==="tanstack_root_error_component"?"tanstack_root_error_component":"ui",
-  }, {mechanism:"react_error_boundary",handled:false,severity:"error"});
-  window.__lovableReportRuntimeError?.({message:safe.message});
+  const status = error instanceof Response ? error.status : undefined;
+  const safe = new Error("Falha na interface Hysto" + (status ? ` (${status})` : ""));
+  window.__lovableEvents?.captureException?.(
+    safe,
+    {
+      source: "react_error_boundary",
+      boundary:
+        context["boundary"] === "tanstack_root_error_component"
+          ? "tanstack_root_error_component"
+          : "ui",
+    },
+    { mechanism: "react_error_boundary", handled: false, severity: "error" },
+  );
+  window.__lovableReportRuntimeError?.({ message: safe.message });
 }

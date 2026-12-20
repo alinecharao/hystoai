@@ -25,8 +25,12 @@ beforeEach(() => {
 describe("staged character photos", () => {
   it("does not upload abandoned or invalid forms and releases preview on unmount", () => {
     const submit = vi.fn();
-    const { container, unmount } = render(<CharacterForm userId={userId} submitLabel="Criar" onSubmit={submit} />);
-    fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [image()] } });
+    const { container, unmount } = render(
+      <CharacterForm userId={userId} submitLabel="Criar" onSubmit={submit} />,
+    );
+    fireEvent.change(container.querySelector('input[type="file"]')!, {
+      target: { files: [image()] },
+    });
     expect(screen.getByAltText("Foto do personagem").getAttribute("src")).toBe(imgUrl);
     fireEvent.click(screen.getByRole("button", { name: "Criar" }));
     expect(mocks.upload).not.toHaveBeenCalled();
@@ -36,46 +40,80 @@ describe("staged character photos", () => {
   });
   it("uploads a selected image only on valid save and passes its private reference", async () => {
     const submit = vi.fn().mockResolvedValue(undefined);
-    const { container } = render(<CharacterForm userId={userId} submitLabel="Criar" onSubmit={submit} initial={{name:"Character"}} />);
-    fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [image()] } });
+    const { container } = render(
+      <CharacterForm
+        userId={userId}
+        submitLabel="Criar"
+        onSubmit={submit}
+        initial={{ name: "Character" }}
+      />,
+    );
+    fireEvent.change(container.querySelector('input[type="file"]')!, {
+      target: { files: [image()] },
+    });
     expect(mocks.upload).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Criar" }));
     await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
     const path = mocks.upload.mock.calls[0]![0];
-    expect(path).toMatch(new RegExp("^"+userId+"/.*\\.png$"));
-    expect(submit).toHaveBeenCalledWith(expect.objectContaining({image_url:`storage:character-photos/${path}`}));
+    expect(path).toMatch(new RegExp("^" + userId + "/.*\\.png$"));
+    expect(submit).toHaveBeenCalledWith(
+      expect.objectContaining({ image_url: `storage:character-photos/${path}` }),
+    );
     expect(mocks.remove).not.toHaveBeenCalled();
   });
   it("does not upload a removed selection", async () => {
     const submit = vi.fn().mockResolvedValue(undefined);
-    const {container}=render(<CharacterForm userId={userId} submitLabel="Criar" onSubmit={submit} initial={{name:"Character"}} />);
-    fireEvent.change(container.querySelector('input[type="file"]')!, {target:{files:[image()]}});
-    fireEvent.click(screen.getByRole("button",{name:"Remover foto"}));
-    fireEvent.click(screen.getByRole("button",{name:"Criar"}));
-    await waitFor(()=>expect(submit).toHaveBeenCalledWith(expect.objectContaining({image_url:""})));
+    const { container } = render(
+      <CharacterForm
+        userId={userId}
+        submitLabel="Criar"
+        onSubmit={submit}
+        initial={{ name: "Character" }}
+      />,
+    );
+    fireEvent.change(container.querySelector('input[type="file"]')!, {
+      target: { files: [image()] },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Remover foto" }));
+    fireEvent.click(screen.getByRole("button", { name: "Criar" }));
+    await waitFor(() =>
+      expect(submit).toHaveBeenCalledWith(expect.objectContaining({ image_url: "" })),
+    );
     expect(mocks.upload).not.toHaveBeenCalled();
   });
 });
-describe("portrait storage compensation",()=>{
-  it("removes only the newly uploaded path after a confirmed database rejection",async()=>{
-    const error={code:"23514"};
-    await expect(saveWithPortrait(image(),"existing",userId,"persona-photos",async()=>{throw error;})).rejects.toEqual(error);
+describe("portrait storage compensation", () => {
+  it("removes only the newly uploaded path after a confirmed database rejection", async () => {
+    const error = { code: "23514" };
+    await expect(
+      saveWithPortrait(image(), "existing", userId, "persona-photos", async () => {
+        throw error;
+      }),
+    ).rejects.toEqual(error);
     expect(mocks.remove).toHaveBeenCalledWith([mocks.upload.mock.calls[0]![0]]);
   });
-  it("does not delete a potentially referenced object after a lost response",async()=>{
-    const error=new Error("network unavailable");
-    await expect(saveWithPortrait(image(),"existing",userId,"character-photos",async()=>{throw error;})).rejects.toEqual(error);
+  it("does not delete a potentially referenced object after a lost response", async () => {
+    const error = new Error("network unavailable");
+    await expect(
+      saveWithPortrait(image(), "existing", userId, "character-photos", async () => {
+        throw error;
+      }),
+    ).rejects.toEqual(error);
     expect(mocks.remove).not.toHaveBeenCalled();
   });
-  it("never calls the write after upload failure",async()=>{
-    mocks.upload.mockResolvedValue({error:{message:"failure"}});
-    const persist=vi.fn();
-    await expect(saveWithPortrait(image(),"existing",userId,"character-photos",persist)).rejects.toThrow("Não foi possível enviar");
+  it("never calls the write after upload failure", async () => {
+    mocks.upload.mockResolvedValue({ error: { message: "failure" } });
+    const persist = vi.fn();
+    await expect(
+      saveWithPortrait(image(), "existing", userId, "character-photos", persist),
+    ).rejects.toThrow("Não foi possível enviar");
     expect(persist).not.toHaveBeenCalled();
   });
-  it("keeps existing photo references without touching storage",async()=>{
-    const persist=vi.fn().mockResolvedValue("ok");
-    await expect(saveWithPortrait(null,"existing",userId,"character-photos",persist)).resolves.toBe("ok");
+  it("keeps existing photo references without touching storage", async () => {
+    const persist = vi.fn().mockResolvedValue("ok");
+    await expect(
+      saveWithPortrait(null, "existing", userId, "character-photos", persist),
+    ).resolves.toBe("ok");
     expect(persist).toHaveBeenCalledWith("existing");
     expect(mocks.upload).not.toHaveBeenCalled();
   });

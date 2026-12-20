@@ -22,7 +22,9 @@ describe("manual story memory bootstrap", () => {
 
   it("never claims a full history when older turns are known to exist", () => {
     const rows = Array.from({ length: MEMORY_BOOTSTRAP_MAX_TURNS + 1 }, (_, i) => ({
-      id: String(i), role: "user", content: "texto",
+      id: String(i),
+      role: "user",
+      content: "texto",
     }));
     const result = prepareMemoryBootstrapTurns(rows, true);
     expect(result.partial).toBe(true);

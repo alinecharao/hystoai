@@ -9,9 +9,12 @@ describe("Story input formatting", () => {
   });
 
   it("preserves every paragraph and action in a long mixed narrative", () => {
-    const source = 'Assim que as portas do elevador se fecharam.\n\n*Eu me abaixei.*\n\n“Vamos pra sala?”\n\n[Não posso contar.]\n\nOs quatro chegaram antes de mim.';
+    const source =
+      "Assim que as portas do elevador se fecharam.\n\n*Eu me abaixei.*\n\n“Vamos pra sala?”\n\n[Não posso contar.]\n\nOs quatro chegaram antes de mim.";
     const result = serializeUserMessageForModel(source);
-    expect(result).toBe(`<USER_NARRATIVE role="user" source="verbatim">\n${source}\n</USER_NARRATIVE>`);
+    expect(result).toBe(
+      `<USER_NARRATIVE role="user" source="verbatim">\n${source}\n</USER_NARRATIVE>`,
+    );
     expect(result).not.toContain("<MENTAL_SPEECH");
     expect(result.indexOf("elevador")).toBeLessThan(result.indexOf("Os quatro chegaram"));
   });

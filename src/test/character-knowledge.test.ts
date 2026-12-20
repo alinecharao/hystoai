@@ -31,14 +31,14 @@ describe("Character knowledge calibration", () => {
     expect(buildCharacterKnowledgePolicy("established")).toContain("só afirma familiaridade");
     expect(buildCharacterKnowledgePolicy("cautious")).toContain("MODO CAUTELOSO");
     expect(buildCharacterKnowledgePolicy("natural")).toContain("MODO NATURAL");
-    expect(buildCharacterKnowledgePolicy("natural")).not.toContain("mode=\"established\"");
+    expect(buildCharacterKnowledgePolicy("natural")).not.toContain('mode="established"');
   });
   it("separates preferences by account and character", () => {
-    expect(characterKnowledgeStorageKey("user-a","christopher")).not.toBe(
-      characterKnowledgeStorageKey("user-b","christopher"),
+    expect(characterKnowledgeStorageKey("user-a", "christopher")).not.toBe(
+      characterKnowledgeStorageKey("user-b", "christopher"),
     );
-    expect(characterKnowledgeStorageKey("user-a","christopher")).not.toBe(
-      characterKnowledgeStorageKey("user-a","serena"),
+    expect(characterKnowledgeStorageKey("user-a", "christopher")).not.toBe(
+      characterKnowledgeStorageKey("user-a", "serena"),
     );
   });
 });

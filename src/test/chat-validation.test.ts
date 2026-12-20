@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { activeChatTurnIds, isOptionalUuid, isUuid, parseChatDeletion } from "@/lib/chat-validation";
+import {
+  activeChatTurnIds,
+  isOptionalUuid,
+  isUuid,
+  parseChatDeletion,
+} from "@/lib/chat-validation";
 
 const characterId = "11111111-1111-4111-8111-111111111111";
 const messageId = "22222222-2222-4222-8222-222222222222";
@@ -7,13 +12,16 @@ const messageId = "22222222-2222-4222-8222-222222222222";
 describe("Destructive chat API request validation", () => {
   it("accepts an exact message identifier without any bulk-delete instruction", () => {
     expect(parseChatDeletion({ characterId, messageId })).toEqual({
-      type: "message", characterId, messageId,
+      type: "message",
+      characterId,
+      messageId,
     });
   });
 
   it("requires the literal JSON boolean true to delete a conversation", () => {
     expect(parseChatDeletion({ characterId, all: true })).toEqual({
-      type: "conversation", characterId,
+      type: "conversation",
+      characterId,
     });
     expect(parseChatDeletion({ characterId, all: "false" })).toBeNull();
     expect(parseChatDeletion({ characterId, all: "true" })).toBeNull();
@@ -51,7 +59,10 @@ describe("Chat generation request compatibility", () => {
 
   it("omits inactive IDs for a normal new message", () => {
     expect(activeChatTurnIds(null, null)).toEqual({});
-    const serialized = JSON.stringify({ clientMessageId: messageId, ...activeChatTurnIds(null, null) });
+    const serialized = JSON.stringify({
+      clientMessageId: messageId,
+      ...activeChatTurnIds(null, null),
+    });
     expect(serialized).not.toContain("retryMessageId");
     expect(serialized).not.toContain("regenerateMessageId");
   });

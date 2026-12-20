@@ -16,6 +16,6 @@ export function characterImage(character: { image_url: string | null; name: stri
 }
 
 export function useCharacterImage(character: { image_url: string | null; name: string }) {
-  const url=usePrivatePortrait(character.image_url,"character-photos");
+  const url = usePrivatePortrait(character.image_url, "character-photos");
   return url || presetPortraits[character.name] || "";
 }

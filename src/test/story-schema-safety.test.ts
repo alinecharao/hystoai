@@ -5,7 +5,7 @@ import { join } from "node:path";
 const migrations = [
   "20261029_story_isolation_stage1.sql",
   "20261029_story_isolation_stage2_rpcs.sql",
-].map((name) => readFileSync(join(process.cwd(),"supabase/migrations",name),"utf8"));
+].map((name) => readFileSync(join(process.cwd(), "supabase/migrations", name), "utf8"));
 
 describe("Phase 3B staged database safety", () => {
   it("keeps the legacy message data and fails instead of discarding unmapped rows", () => {
@@ -20,11 +20,16 @@ describe("Phase 3B staged database safety", () => {
 
   it("uses owner/story identity and a transaction lock for each new writer", () => {
     for (const name of [
-      "append_story_user_message","claim_story_generation",
-      "claim_story_regeneration","finish_story_regeneration",
-      "select_story_response_version","commit_story_memory_checkpoint",
-      "clear_story_messages","delete_story_message",
-    ]) expect(migrations[1]).toContain(name);
+      "append_story_user_message",
+      "claim_story_generation",
+      "claim_story_regeneration",
+      "finish_story_regeneration",
+      "select_story_response_version",
+      "commit_story_memory_checkpoint",
+      "clear_story_messages",
+      "delete_story_message",
+    ])
+      expect(migrations[1]).toContain(name);
     expect(migrations[1]).toContain("pg_advisory_xact_lock");
     expect(migrations[1]).toContain("m.story_id = p_story_id");
     expect(migrations[0]).toContain("stories_owner_insert");

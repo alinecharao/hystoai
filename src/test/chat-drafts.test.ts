@@ -5,8 +5,12 @@ function memoryStorage(): DraftStorage {
   const store = new Map<string, string>();
   return {
     getItem: (key) => store.get(key) ?? null,
-    setItem: (key, value) => { store.set(key, value); },
-    removeItem: (key) => { store.delete(key); },
+    setItem: (key, value) => {
+      store.set(key, value);
+    },
+    removeItem: (key) => {
+      store.delete(key);
+    },
   };
 }
 
@@ -25,9 +29,15 @@ describe("Per-account and per-character unsent drafts", () => {
 
   it("handles browser storage being blocked gracefully", () => {
     const store: DraftStorage = {
-      getItem: () => { throw new Error("Denied"); },
-      setItem: () => { throw new Error("Denied"); },
-      removeItem: () => { throw new Error("Denied"); },
+      getItem: () => {
+        throw new Error("Denied");
+      },
+      setItem: () => {
+        throw new Error("Denied");
+      },
+      removeItem: () => {
+        throw new Error("Denied");
+      },
     };
     expect(readDraft(store, "u", "c")).toBe("");
     expect(() => saveDraft(store, "u", "c", "teste")).not.toThrow();

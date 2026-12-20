@@ -4,15 +4,21 @@ import { portraitReference } from "@/lib/private-portraits";
 type Bucket = "character-photos" | "persona-photos";
 
 export function isPortraitFile(file: File): boolean {
-  return ["image/jpeg", "image/png", "image/webp"].includes(file.type) && file.size <= 5 * 1024 * 1024;
+  return (
+    ["image/jpeg", "image/png", "image/webp"].includes(file.type) && file.size <= 5 * 1024 * 1024
+  );
 }
 
 /** Only compensate a write when the database actually rejected it.
  * A lost response might mean the row committed; deleting its image would break it.
  */
 export function confirmedWriteRejection(error: unknown): boolean {
-  if (!error || typeof error !== "object" || !("code" in error) || typeof error.code !== "string") return false;
-  return /^(?:22|23|42)[0-9A-Z]{3}$/.test(error.code) || ["PGRST116", "PGRST202", "PGRST204", "P0002"].includes(error.code);
+  if (!error || typeof error !== "object" || !("code" in error) || typeof error.code !== "string")
+    return false;
+  return (
+    /^(?:22|23|42)[0-9A-Z]{3}$/.test(error.code) ||
+    ["PGRST116", "PGRST202", "PGRST204", "P0002"].includes(error.code)
+  );
 }
 
 export async function saveWithPortrait<T>(

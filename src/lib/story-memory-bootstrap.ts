@@ -23,8 +23,10 @@ export function prepareMemoryBootstrapTurns(
       role: turn.role,
       content: compactMessage(turn.content),
     })),
-    partial: hasOlderTurns || mostRecentFirst.length > MEMORY_BOOTSTRAP_MAX_TURNS ||
-      chosen.some(turn => turn.content.trim().length > MEMORY_BOOTSTRAP_MAX_CHARS),
+    partial:
+      hasOlderTurns ||
+      mostRecentFirst.length > MEMORY_BOOTSTRAP_MAX_TURNS ||
+      chosen.some((turn) => turn.content.trim().length > MEMORY_BOOTSTRAP_MAX_CHARS),
   };
 }
 

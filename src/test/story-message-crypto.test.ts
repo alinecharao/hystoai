@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { randomBytes } from "node:crypto";
 import {
-  decryptStoryText, encryptStoryText, isEncryptedStoryText,
-  parseServerMessageKey, requireServerMessageKey,
+  decryptStoryText,
+  encryptStoryText,
+  isEncryptedStoryText,
+  parseServerMessageKey,
+  requireServerMessageKey,
 } from "@/lib/server/story-message-crypto";
 
 const userId = "11111111-1111-4111-8111-111111111111";
@@ -36,14 +39,15 @@ describe("Story message AES-256-GCM", () => {
       { ...context, storyId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" },
       { ...context, recordId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc" },
       { ...context, entity: "manual_note" as const },
-    ]) expect(() => decryptStoryText(sealed, altered, key)).toThrow();
+    ])
+      expect(() => decryptStoryText(sealed, altered, key)).toThrow();
   });
 
   it("rejects tampering, wrong keys and broken authentication tags", () => {
     const sealed = encryptStoryText("mensagem", context, key);
     const parts = sealed.split(":");
     const modified = [...parts];
-    modified[modified.length-1] = modified.at(-1)!.replace(/.$/, c => c === "A" ? "B" : "A");
+    modified[modified.length - 1] = modified.at(-1)!.replace(/.$/, (c) => (c === "A" ? "B" : "A"));
     expect(() => decryptStoryText(modified.join(":"), context, key)).toThrow();
     expect(() => decryptStoryText(sealed, context, randomBytes(32))).toThrow();
     expect(() => decryptStoryText("mensagem", context, key)).toThrow();
@@ -56,20 +60,20 @@ describe("Story message AES-256-GCM", () => {
     expect(() => parseServerMessageKey("123456")).toThrow();
     const sealed = encryptStoryText("uma vez", context, key);
     expect(() => encryptStoryText(sealed, context, key)).toThrow();
-    expect(() => encryptStoryText("x", {...context, storyId: "not-a-uuid"}, key)).toThrow();
-    expect(() => encryptStoryText("x".repeat(129*1024), context, key)).toThrow();
+    expect(() => encryptStoryText("x", { ...context, storyId: "not-a-uuid" }, key)).toThrow();
+    expect(() => encryptStoryText("x".repeat(129 * 1024), context, key)).toThrow();
   });
 
   it("never silently generates a replacement key", () => {
-    const original=process.env["HYSTO_MESSAGE_ENCRYPTION_KEY_V1"];
+    const original = process.env["HYSTO_MESSAGE_ENCRYPTION_KEY_V1"];
     vi.stubGlobal("window", undefined);
     try {
       delete process.env["HYSTO_MESSAGE_ENCRYPTION_KEY_V1"];
       expect(() => requireServerMessageKey()).toThrow("not configured");
     } finally {
       vi.unstubAllGlobals();
-      if(original === undefined) delete process.env["HYSTO_MESSAGE_ENCRYPTION_KEY_V1"];
-      else process.env["HYSTO_MESSAGE_ENCRYPTION_KEY_V1"]=original;
+      if (original === undefined) delete process.env["HYSTO_MESSAGE_ENCRYPTION_KEY_V1"];
+      else process.env["HYSTO_MESSAGE_ENCRYPTION_KEY_V1"] = original;
     }
   });
 });

@@ -68,10 +68,14 @@ describe("Unified Hysto conversation menu", () => {
   it("has exactly two tabs and only shows commands in the guide panel", () => {
     fixture({});
     expect(screen.getAllByRole("tab")).toHaveLength(2);
-    expect(screen.getByRole("tab", { name: "Guie a sua história" }).getAttribute("aria-selected")).toBe("true");
+    expect(
+      screen.getByRole("tab", { name: "Guie a sua história" }).getAttribute("aria-selected"),
+    ).toBe("true");
     expect(screen.getByRole("heading", { name: "Comandos rápidos" })).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: "Configurações" }));
-    expect(screen.getByRole("tab", { name: "Configurações" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("tab", { name: "Configurações" }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
     expect(screen.getByRole("heading", { name: "Bate-papo" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Comandos rápidos" })).toBeNull();
   });
@@ -83,7 +87,9 @@ describe("Unified Hysto conversation menu", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Configurações" }));
     expect(screen.getByRole("combobox", { name: "Modelo de IA" })).toBeTruthy();
     expect(screen.getByRole("combobox", { name: "Persona da conversa" })).toBeTruthy();
-    expect(screen.getByRole("combobox", { name: "Participação dos personagens secundários" })).toBeTruthy();
+    expect(
+      screen.getByRole("combobox", { name: "Participação dos personagens secundários" }),
+    ).toBeTruthy();
     expect(screen.getByRole("switch", { name: "Mostrar pensamentos" })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Exportar dados da história/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Memória da história/ }));

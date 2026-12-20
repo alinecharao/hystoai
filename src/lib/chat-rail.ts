@@ -51,8 +51,13 @@ export function buildLegacyRailItems(
     const character = characterById.get(activeCharacterId);
     if (character) {
       result.unshift({
-        id: character.id, characterId: character.id, characterName: character.name,
-        imageUrl: character.image_url, avatar: character.avatar, mode: "legacy", updatedAt: "",
+        id: character.id,
+        characterId: character.id,
+        characterName: character.name,
+        imageUrl: character.image_url,
+        avatar: character.avatar,
+        mode: "legacy",
+        updatedAt: "",
       });
     }
   }
@@ -68,16 +73,20 @@ export function buildStoryRailItems(
     .filter((story) => !story.archived_at)
     .flatMap((story) => {
       const character = byId.get(story.character_id);
-      return character ? [{
-        id: story.id,
-        characterId: character.id,
-        characterName: character.name,
-        imageUrl: character.image_url,
-        avatar: character.avatar,
-        storyTitle: story.title,
-        mode: "story" as const,
-        updatedAt: story.updated_at,
-      }] : [];
+      return character
+        ? [
+            {
+              id: story.id,
+              characterId: character.id,
+              characterName: character.name,
+              imageUrl: character.image_url,
+              avatar: character.avatar,
+              storyTitle: story.title,
+              mode: "story" as const,
+              updatedAt: story.updated_at,
+            },
+          ]
+        : [];
     })
     .sort(newestFirst);
 }

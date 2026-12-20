@@ -1,8 +1,13 @@
 // Model-facing structure tags must never be shown as narrative text.
 export function stripNarrativeControlTags(value: string): string {
   return value
-    .replace(/<\/?(?:USER_NARRATIVE|CURATED_STORY_MEMORY|USER_TEXT|DIALOGUE|MENTAL_SPEECH|MEMORY_OR_DREAM|CHARACTER_CANON|CURRENT_STORY|STORY_BACKGROUND|STYLE_EXAMPLES|USER_PERSONA|STORY_MEMORY)(?:\s+[^<>]*?)?\s*\/?>/gi, "")
-    .replace(/<\/?(?:thought|thinking)\s*>/gi, (tag) => tag.toLowerCase().startsWith("</") ? "</thought>" : "<thought>");
+    .replace(
+      /<\/?(?:USER_NARRATIVE|CURATED_STORY_MEMORY|USER_TEXT|DIALOGUE|MENTAL_SPEECH|MEMORY_OR_DREAM|CHARACTER_CANON|CURRENT_STORY|STORY_BACKGROUND|STYLE_EXAMPLES|USER_PERSONA|STORY_MEMORY)(?:\s+[^<>]*?)?\s*\/?>/gi,
+      "",
+    )
+    .replace(/<\/?(?:thought|thinking)\s*>/gi, (tag) =>
+      tag.toLowerCase().startsWith("</") ? "</thought>" : "<thought>",
+    );
 }
 
 export type NarrativeSegment = { type: "body" | "thought"; text: string };
@@ -63,11 +68,15 @@ export function parseNarrativeSegments(text: string): NarrativeSegment[] {
   }
   emit("body", body);
 
-  return segments.length ? segments : [{ type: "body", text: normalized.replace(markers, "").trim() }];
+  return segments.length
+    ? segments
+    : [{ type: "body", text: normalized.replace(markers, "").trim() }];
 }
 
 /** The same visibility rule applies to previews, history and captured scenes. */
 export function visibleNarrativeText(text: string, showThoughts = false): string {
-  return parseNarrativeSegments(text).filter(segment => showThoughts || segment.type === "body")
-    .map(segment => segment.text).join("\n");
+  return parseNarrativeSegments(text)
+    .filter((segment) => showThoughts || segment.type === "body")
+    .map((segment) => segment.text)
+    .join("\n");
 }

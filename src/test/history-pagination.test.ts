@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { historyPageRange, historyPageRows, STORY_HISTORY_PAGE_SIZE } from "@/lib/history-pagination";
+import {
+  historyPageRange,
+  historyPageRows,
+  STORY_HISTORY_PAGE_SIZE,
+} from "@/lib/history-pagination";
 
 describe("Long chat history pagination", () => {
   it("requests the extra sentinel row without overlapping adjacent displayed pages", () => {
@@ -18,7 +22,10 @@ describe("Long chat history pagination", () => {
   });
 
   it("does not mutate loaded rows or drop distinct messages sharing identical content", () => {
-    const messages = [{ id: "one", content: "Igual" }, { id: "two", content: "Igual" }];
+    const messages = [
+      { id: "one", content: "Igual" },
+      { id: "two", content: "Igual" },
+    ];
     expect(historyPageRows(messages).rows).toEqual(messages);
     expect(messages).toHaveLength(2);
   });

@@ -1,28 +1,76 @@
-import { assistantTurnOrdinals, EMPTY_OVERVIEW, indexVersionOverview, samePersistedRows, summarizeVersionRows, type VersionOverview } from "@/lib/chat-performance";
+import {
+  assistantTurnOrdinals,
+  EMPTY_OVERVIEW,
+  indexVersionOverview,
+  samePersistedRows,
+  summarizeVersionRows,
+  type VersionOverview,
+} from "@/lib/chat-performance";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type UIMessage } from "ai";
-import { Brain, ChevronLeft, ChevronRight, RotateCcw, Trash2, X, BookOpen, Settings2, ImageIcon, Film } from "lucide-react";
+import {
+  Brain,
+  ChevronLeft,
+  ChevronRight,
+  RotateCcw,
+  Trash2,
+  X,
+  BookOpen,
+  Settings2,
+  ImageIcon,
+  Film,
+} from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { Conversation, ConversationContent, ConversationScrollButton } from "@/components/ai-elements/conversation";
+import {
+  Conversation,
+  ConversationContent,
+  ConversationScrollButton,
+} from "@/components/ai-elements/conversation";
 import { Message, MessageContent, MessageResponse } from "@/components/ai-elements/message";
-import { PromptInput, PromptInputSubmit, PromptInputTextarea } from "@/components/ai-elements/prompt-input";
+import {
+  PromptInput,
+  PromptInputSubmit,
+  PromptInputTextarea,
+} from "@/components/ai-elements/prompt-input";
 import { Shimmer } from "@/components/ai-elements/shimmer";
 import { StoryMemoryDialog } from "@/components/story-memory-dialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { ConversationMenu, type ConversationMenuTab } from "@/components/conversation-menu";
-import { DEFAULT_SUPPORTING_CAST_MODE, parseSupportingCastMode, supportingCastStorageKey, type SupportingCastMode } from "@/lib/supporting-cast";
+import {
+  DEFAULT_SUPPORTING_CAST_MODE,
+  parseSupportingCastMode,
+  supportingCastStorageKey,
+  type SupportingCastMode,
+} from "@/lib/supporting-cast";
 import { VisualCaptureDialog, VisualMomentCard } from "@/components/visual-capture-dialog";
-import { readVisualPrefs, shouldSuggestVisual, visualStorageKey, type VisualAnchor, type VisualType, type VisualSuggestionMode, type VisualFrequency } from "@/lib/visual-capture";
+import {
+  readVisualPrefs,
+  shouldSuggestVisual,
+  visualStorageKey,
+  type VisualAnchor,
+  type VisualType,
+  type VisualSuggestionMode,
+  type VisualFrequency,
+} from "@/lib/visual-capture";
 import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { supabase } from "@/integrations/supabase/client";
 import { activeChatTurnIds } from "@/lib/chat-validation";
-import { chatStorage, providerKey, personaKey, thoughtsKey, readPendingTurn, savePendingTurn, clearPendingTurn, type PendingTurn } from "@/lib/chat-local-storage";
+import {
+  chatStorage,
+  providerKey,
+  personaKey,
+  thoughtsKey,
+  readPendingTurn,
+  savePendingTurn,
+  clearPendingTurn,
+  type PendingTurn,
+} from "@/lib/chat-local-storage";
 import { readDraft, saveDraft } from "@/lib/chat-drafts";
 import { responseVersionEntries } from "@/lib/response-version-history";
 import { historyPageRange, historyPageRows } from "@/lib/history-pagination";
@@ -30,8 +78,11 @@ import { readStoryExport, saveStoryExportFile } from "@/lib/story-export";
 import { latestPendingUserTurn, toPersistedChatMessages } from "@/lib/chat-reconciliation";
 import type { MemoryMessageSelection } from "@/components/curated-memory-panel";
 import {
-  CHARACTER_KNOWLEDGE_LABELS, DEFAULT_CHARACTER_KNOWLEDGE_MODE,
-  characterKnowledgeStorageKey, parseCharacterKnowledgeMode, type CharacterKnowledgeMode,
+  CHARACTER_KNOWLEDGE_LABELS,
+  DEFAULT_CHARACTER_KNOWLEDGE_MODE,
+  characterKnowledgeStorageKey,
+  parseCharacterKnowledgeMode,
+  type CharacterKnowledgeMode,
 } from "@/lib/character-knowledge";
 import {
   messagesQuery,
@@ -60,13 +111,38 @@ const AI_PROVIDER_LABELS: Record<AiProvider, string> = {
 
 function Avatar({ character, className }: { character: Character; className: string }) {
   const image = useCharacterImage(character);
-  if (image) return <img referrerPolicy="no-referrer" src={image} alt={character.name} className={`${className} shrink-0 rounded-full object-cover`} />;
-  return <span className={`${className} flex shrink-0 items-center justify-center rounded-full bg-secondary`}>{character.avatar}</span>;
+  if (image)
+    return (
+      <img
+        referrerPolicy="no-referrer"
+        src={image}
+        alt={character.name}
+        className={`${className} shrink-0 rounded-full object-cover`}
+      />
+    );
+  return (
+    <span
+      className={`${className} flex shrink-0 items-center justify-center rounded-full bg-secondary`}
+    >
+      {character.avatar}
+    </span>
+  );
 }
 
-type Persona = { id: string; name: string; description: string; role_description?: string; is_default?: boolean };
+type Persona = {
+  id: string;
+  name: string;
+  description: string;
+  role_description?: string;
+  is_default?: boolean;
+};
 
-export function ChatWindow({ character, story, stored, user }: {
+export function ChatWindow({
+  character,
+  story,
+  stored,
+  user,
+}: {
   character: Character;
   story?: Story;
   stored: { id: string; role: string; content: string; reply_to_message_id: string | null }[];
@@ -75,8 +151,14 @@ export function ChatWindow({ character, story, stored, user }: {
   const storyId = story?.id;
   const conversationId = storyId ?? character.id;
   const api = story ? "/api/story-chat" : "/api/chat";
-  const messageQuery = storyId ? storyMessagesQuery(user.id, storyId) : messagesQuery(character.id, user.id);
-  const versionsKey = [story ? "story-response-versions" : "response-versions", user.id, conversationId];
+  const messageQuery = storyId
+    ? storyMessagesQuery(user.id, storyId)
+    : messagesQuery(character.id, user.id);
+  const versionsKey = [
+    story ? "story-response-versions" : "response-versions",
+    user.id,
+    conversationId,
+  ];
   const qc = useQueryClient();
   const navigate = useNavigate();
   const { data: chatFeatureFlags } = useQuery({
@@ -84,69 +166,106 @@ export function ChatWindow({ character, story, stored, user }: {
     queryFn: async () => {
       const response = await fetch(api, { method: "GET", cache: "no-store" });
       if (!response.ok) return { responseVersions: false, recovery: false };
-      const result = await response.json() as { responseVersions?: boolean; recovery?: boolean };
-      return { responseVersions: result.responseVersions === true, recovery: result.recovery === true };
+      const result = (await response.json()) as { responseVersions?: boolean; recovery?: boolean };
+      return {
+        responseVersions: result.responseVersions === true,
+        recovery: result.recovery === true,
+      };
     },
     staleTime: 30_000,
   });
   const responseVersionsEnabled = chatFeatureFlags?.responseVersions ?? false;
   const recoveryEnabled = chatFeatureFlags?.recovery ?? false;
-  const assistantIds=useMemo(()=>stored.filter(item=>item.role==="assistant").map(item=>item.id),[stored]);
-  const latestAssistantId=stored.at(-1)?.role==="assistant"?stored.at(-1)!.id:null;
-  const { data: responseVersions = EMPTY_OVERVIEW, isError:versionsLoadError, refetch:refreshVersions } = useQuery({
-    queryKey: [...versionsKey,assistantIds,latestAssistantId],
-    enabled: assistantIds.length>0,
-    staleTime:30_000,
-    queryFn: async ({signal}): Promise<VersionOverview[]> => {
-      const id=storyId ?? await resolveLegacyStory(supabase,user.id,character.id);
-      if(!id)return [];
-      const {data,error}=await supabase.rpc("chat_version_overview",{
-        p_story_id:id,p_assistant_ids:assistantIds,p_latest_id:latestAssistantId,
-      }).abortSignal(signal);
-      if(error?.code==="PGRST202" || error?.code==="42883"){
-        const rows:{id:string;assistant_message_id:string;content:string;is_selected:boolean}[]=[];
-        for(let start=0;;start+=200){
-          const {data:fallback,error:readError}=await supabase.from("assistant_response_versions")
+  const assistantIds = useMemo(
+    () => stored.filter((item) => item.role === "assistant").map((item) => item.id),
+    [stored],
+  );
+  const latestAssistantId = stored.at(-1)?.role === "assistant" ? stored.at(-1)!.id : null;
+  const {
+    data: responseVersions = EMPTY_OVERVIEW,
+    isError: versionsLoadError,
+    refetch: refreshVersions,
+  } = useQuery({
+    queryKey: [...versionsKey, assistantIds, latestAssistantId],
+    enabled: assistantIds.length > 0,
+    staleTime: 30_000,
+    queryFn: async ({ signal }): Promise<VersionOverview[]> => {
+      const id = storyId ?? (await resolveLegacyStory(supabase, user.id, character.id));
+      if (!id) return [];
+      const { data, error } = await supabase
+        .rpc("chat_version_overview", {
+          p_story_id: id,
+          p_assistant_ids: assistantIds,
+          p_latest_id: latestAssistantId,
+        })
+        .abortSignal(signal);
+      if (error?.code === "PGRST202" || error?.code === "42883") {
+        const rows: {
+          id: string;
+          assistant_message_id: string;
+          content: string;
+          is_selected: boolean;
+        }[] = [];
+        for (let start = 0; ; start += 200) {
+          const { data: fallback, error: readError } = await supabase
+            .from("assistant_response_versions")
             .select("id,assistant_message_id,content,is_selected")
-            .eq("story_id",id).eq("user_id",user.id).eq("character_id",character.id)
-            .in("assistant_message_id",assistantIds).order("created_at").order("id")
-            .range(start,start+199).abortSignal(signal);
-          if(readError)throw readError;
-          rows.push(...(fallback??[]));
-          if(!fallback||fallback.length<200)break;
+            .eq("story_id", id)
+            .eq("user_id", user.id)
+            .eq("character_id", character.id)
+            .in("assistant_message_id", assistantIds)
+            .order("created_at")
+            .order("id")
+            .range(start, start + 199)
+            .abortSignal(signal);
+          if (readError) throw readError;
+          rows.push(...(fallback ?? []));
+          if (!fallback || fallback.length < 200) break;
         }
-        return summarizeVersionRows(rows,latestAssistantId);
+        return summarizeVersionRows(rows, latestAssistantId);
       }
-      if(error)throw error;
-      return data??[];
+      if (error) throw error;
+      return data ?? [];
     },
   });
-  const versionsByMessage=useMemo(()=>indexVersionOverview(responseVersions),[responseVersions]);
-  const persistedById=useMemo(()=>new Map(stored.map(row=>[row.id,row])),[stored]);
+  const versionsByMessage = useMemo(
+    () => indexVersionOverview(responseVersions),
+    [responseVersions],
+  );
+  const persistedById = useMemo(() => new Map(stored.map((row) => [row.id, row])), [stored]);
   const [versionViewerMessageId, setVersionViewerMessageId] = useState<string | null>(null);
   // Always fetch the original and its alternatives by persisted message ID.
   // Historical responses may be older than the 100-message chat window.
-  const { data: viewedVersions, isPending: viewedVersionsLoading, error: viewedVersionsError } = useQuery({
+  const {
+    data: viewedVersions,
+    isPending: viewedVersionsLoading,
+    error: viewedVersionsError,
+  } = useQuery({
     queryKey: ["response-version-detail", user.id, conversationId, versionViewerMessageId],
     enabled: responseVersionsEnabled && versionViewerMessageId !== null,
     queryFn: async () => {
       if (!versionViewerMessageId) throw new Error("Mensagem não selecionada.");
-      const { data: source, error: sourceError } = await scopeConversation(supabase.from("messages")
-        .select("id, content, role"), storyId ?? await resolveLegacyStory(supabase, user.id, character.id))
+      const { data: source, error: sourceError } = await scopeConversation(
+        supabase.from("messages").select("id, content, role"),
+        storyId ?? (await resolveLegacyStory(supabase, user.id, character.id)),
+      )
         .eq("id", versionViewerMessageId)
         .eq("user_id", user.id)
         .eq("character_id", character.id)
         .eq("role", "assistant")
         .maybeSingle();
       if (sourceError || !source) throw new Error("Não foi possível carregar a resposta original.");
-      const { data: alternatives, error: alternativesError } = await scopeConversation(supabase.from("assistant_response_versions")
-        .select("id, content, is_selected"), storyId ?? await resolveLegacyStory(supabase, user.id, character.id))
+      const { data: alternatives, error: alternativesError } = await scopeConversation(
+        supabase.from("assistant_response_versions").select("id, content, is_selected"),
+        storyId ?? (await resolveLegacyStory(supabase, user.id, character.id)),
+      )
         .eq("user_id", user.id)
         .eq("character_id", character.id)
         .eq("assistant_message_id", source.id)
         .order("created_at", { ascending: true })
         .order("id", { ascending: true });
-      if (alternativesError) throw new Error("Não foi possível carregar as versões desta resposta.");
+      if (alternativesError)
+        throw new Error("Não foi possível carregar as versões desta resposta.");
       return responseVersionEntries(source.content, alternatives ?? []);
     },
     staleTime: 0,
@@ -176,30 +295,50 @@ export function ChatWindow({ character, story, stored, user }: {
   const [visualFrequency, setVisualFrequency] = useState<VisualFrequency>("normal");
   const [visualReady, setVisualReady] = useState(false);
   useEffect(() => {
-    const {mode,frequency}=readVisualPrefs(chatStorage.getItem(visualStorageKey(user.id,conversationId)));
-    setVisualMode(mode);setVisualFrequency(frequency);setVisualReady(true);
-  }, [user.id,conversationId]);
+    const { mode, frequency } = readVisualPrefs(
+      chatStorage.getItem(visualStorageKey(user.id, conversationId)),
+    );
+    setVisualMode(mode);
+    setVisualFrequency(frequency);
+    setVisualReady(true);
+  }, [user.id, conversationId]);
   useEffect(() => {
-    if(!visualReady)return;
-    chatStorage.setItem(visualStorageKey(user.id,conversationId), JSON.stringify({mode:visualMode,frequency:visualFrequency}));
-  },[user.id,conversationId,visualMode,visualFrequency,visualReady]);
+    if (!visualReady) return;
+    chatStorage.setItem(
+      visualStorageKey(user.id, conversationId),
+      JSON.stringify({ mode: visualMode, frequency: visualFrequency }),
+    );
+  }, [user.id, conversationId, visualMode, visualFrequency, visualReady]);
 
-  const openVisual=(type:VisualType,anchor:VisualAnchor|null)=>{
-    setVisualType(type);setVisualAnchor(anchor);setVisualOpen(true);
+  const openVisual = (type: VisualType, anchor: VisualAnchor | null) => {
+    setVisualType(type);
+    setVisualAnchor(anchor);
+    setVisualOpen(true);
   };
-  useEffect(() => { setShowThoughts(chatStorage.getItem(thoughtsKey(user.id,conversationId)) !== "false"); }, [user.id,conversationId]);
-  const changeThoughts = (value:boolean) => { setShowThoughts(value); chatStorage.setItem(thoughtsKey(user.id,conversationId),String(value)); };
+  useEffect(() => {
+    setShowThoughts(chatStorage.getItem(thoughtsKey(user.id, conversationId)) !== "false");
+  }, [user.id, conversationId]);
+  const changeThoughts = (value: boolean) => {
+    setShowThoughts(value);
+    chatStorage.setItem(thoughtsKey(user.id, conversationId), String(value));
+  };
   const [memorySelectedMessage, setMemorySelectedMessage] = useState<MemoryMessageSelection>(null);
   const [historyPage, setHistoryPage] = useState(0);
-  const [historyRows, setHistoryRows] = useState<{ id: string; role: string; content: string }[]>([]);
+  const [historyRows, setHistoryRows] = useState<{ id: string; role: string; content: string }[]>(
+    [],
+  );
   const [historyHasMore, setHistoryHasMore] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const historyRequestIdRef = useRef(0);
   const historyScrollRef = useRef<HTMLDivElement | null>(null);
   const [aiProvider, setAiProvider] = useState<AiProvider>("auto");
-  const [knowledgeMode, setKnowledgeMode] = useState<CharacterKnowledgeMode>(DEFAULT_CHARACTER_KNOWLEDGE_MODE);
-  const [supportingCastMode, setSupportingCastMode] = useState<SupportingCastMode>(DEFAULT_SUPPORTING_CAST_MODE);
+  const [knowledgeMode, setKnowledgeMode] = useState<CharacterKnowledgeMode>(
+    DEFAULT_CHARACTER_KNOWLEDGE_MODE,
+  );
+  const [supportingCastMode, setSupportingCastMode] = useState<SupportingCastMode>(
+    DEFAULT_SUPPORTING_CAST_MODE,
+  );
   const [personas, setPersonas] = useState<Persona[]>([]);
   const [personaId, setPersonaId] = useState("none");
   const [personaDialog, setPersonaDialog] = useState(false);
@@ -233,7 +372,14 @@ export function ChatWindow({ character, story, stored, user }: {
 
   useEffect(() => {
     const saved = chatStorage.getItem(providerKey(user.id));
-    if (saved === "auto" || saved === "gemini" || saved === "groq" || saved === "openrouter" || saved === "kimi" || saved === "openai") {
+    if (
+      saved === "auto" ||
+      saved === "gemini" ||
+      saved === "groq" ||
+      saved === "openrouter" ||
+      saved === "kimi" ||
+      saved === "openai"
+    ) {
       setAiProvider(saved);
     }
   }, [user.id]);
@@ -245,9 +391,11 @@ export function ChatWindow({ character, story, stored, user }: {
 
   useEffect(() => {
     try {
-      setKnowledgeMode(parseCharacterKnowledgeMode(
-        chatStorage.getItem(characterKnowledgeStorageKey(user.id, conversationId)),
-      ));
+      setKnowledgeMode(
+        parseCharacterKnowledgeMode(
+          chatStorage.getItem(characterKnowledgeStorageKey(user.id, conversationId)),
+        ),
+      );
     } catch {
       setKnowledgeMode(DEFAULT_CHARACTER_KNOWLEDGE_MODE);
     }
@@ -266,9 +414,11 @@ export function ChatWindow({ character, story, stored, user }: {
 
   useEffect(() => {
     try {
-      setSupportingCastMode(parseSupportingCastMode(
-        chatStorage.getItem(supportingCastStorageKey(user.id, conversationId)),
-      ));
+      setSupportingCastMode(
+        parseSupportingCastMode(
+          chatStorage.getItem(supportingCastStorageKey(user.id, conversationId)),
+        ),
+      );
     } catch {
       setSupportingCastMode(DEFAULT_SUPPORTING_CAST_MODE);
     }
@@ -289,23 +439,35 @@ export function ChatWindow({ character, story, stored, user }: {
   useEffect(() => {
     let cancelled = false;
     const load = async () => {
-      const { data, error } = await supabase.from("personas")
-        .select("id, name, description, role_description, is_default").eq("user_id", user.id).order("created_at", { ascending: true });
-      if (error) { console.warn("personas_load_failed"); return; }
+      const { data, error } = await supabase
+        .from("personas")
+        .select("id, name, description, role_description, is_default")
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: true });
+      if (error) {
+        console.warn("personas_load_failed");
+        return;
+      }
       if (cancelled) return;
       const items = (data ?? []) as Persona[];
       setPersonas(items);
-      const saved = chatStorage.getItem(personaKey(user.id,conversationId));
+      const saved = chatStorage.getItem(personaKey(user.id, conversationId));
       const defaultPersona = items.find((p) => p.is_default);
-      setPersonaId(saved === "none" || items.some(p=>p.id===saved) ? saved! : (defaultPersona?.id ?? "none"));
+      setPersonaId(
+        saved === "none" || items.some((p) => p.id === saved)
+          ? saved!
+          : (defaultPersona?.id ?? "none"),
+      );
     };
     void load();
-    return () => { cancelled = true; };
-  }, [user.id,conversationId]);
+    return () => {
+      cancelled = true;
+    };
+  }, [user.id, conversationId]);
 
   const selectPersona = (id: string) => {
     setPersonaId(id);
-    chatStorage.setItem(personaKey(user.id,conversationId), id);
+    chatStorage.setItem(personaKey(user.id, conversationId), id);
   };
 
   const openPersonaEditor = (persona?: Persona) => {
@@ -320,11 +482,22 @@ export function ChatWindow({ character, story, stored, user }: {
     if (!name || personaSaving) return;
     setPersonaSaving(true);
     try {
-      const payload = { name, description: personaDescription.trim(), role_description: personaDescription.trim(), user_id: user.id };
+      const payload = {
+        name,
+        description: personaDescription.trim(),
+        role_description: personaDescription.trim(),
+        user_id: user.id,
+      };
       const query = editingPersonaId
-        ? supabase.from("personas").update(payload as never).eq("id", editingPersonaId).eq("user_id", user.id)
+        ? supabase
+            .from("personas")
+            .update(payload as never)
+            .eq("id", editingPersonaId)
+            .eq("user_id", user.id)
         : supabase.from("personas").insert(payload as never);
-      const { data, error } = await query.select("id, name, description, role_description, is_default").single();
+      const { data, error } = await query
+        .select("id, name, description, role_description, is_default")
+        .single();
       if (error) throw error;
       const saved = data as Persona;
       setPersonas((current) => [...current.filter((p) => p.id !== saved.id), saved]);
@@ -338,11 +511,15 @@ export function ChatWindow({ character, story, stored, user }: {
   };
 
   const deletePersona = async () => {
-    if (!editingPersonaId || !confirm("Excluir esta persona? Suas mensagens serão preservadas.")) return;
+    if (!editingPersonaId || !confirm("Excluir esta persona? Suas mensagens serão preservadas."))
+      return;
     setPersonaSaving(true);
     try {
-      const { error } = await supabase.from("personas").delete()
-        .eq("id", editingPersonaId).eq("user_id", user.id);
+      const { error } = await supabase
+        .from("personas")
+        .delete()
+        .eq("id", editingPersonaId)
+        .eq("user_id", user.id);
       if (error) throw error;
       setPersonas((current) => current.filter((p) => p.id !== editingPersonaId));
       if (personaId === editingPersonaId) selectPersona("none");
@@ -360,8 +537,10 @@ export function ChatWindow({ character, story, stored, user }: {
     setHistoryError(null);
     try {
       const bounds = historyPageRange(page);
-      const { data, error } = await scopeConversation(supabase.from("messages")
-        .select("id, role, content"), storyId ?? await resolveLegacyStory(supabase, user.id, character.id))
+      const { data, error } = await scopeConversation(
+        supabase.from("messages").select("id, role, content"),
+        storyId ?? (await resolveLegacyStory(supabase, user.id, character.id)),
+      )
         .eq("character_id", character.id)
         .eq("user_id", user.id)
         .order("created_at", { ascending: true })
@@ -371,17 +550,26 @@ export function ChatWindow({ character, story, stored, user }: {
       const pageResult = historyPageRows(data ?? []);
       let pageRows = pageResult.rows;
       {
-        const assistantIds = pageRows.filter((item) => item.role === "assistant").map((item) => item.id);
+        const assistantIds = pageRows
+          .filter((item) => item.role === "assistant")
+          .map((item) => item.id);
         if (assistantIds.length > 0) {
-          const { data: selected, error: selectionError } = await scopeConversation(supabase.from("assistant_response_versions")
-            .select("assistant_message_id, content"), storyId ?? await resolveLegacyStory(supabase, user.id, character.id))
+          const { data: selected, error: selectionError } = await scopeConversation(
+            supabase.from("assistant_response_versions").select("assistant_message_id, content"),
+            storyId ?? (await resolveLegacyStory(supabase, user.id, character.id)),
+          )
             .eq("character_id", character.id)
             .eq("user_id", user.id)
             .eq("is_selected", true)
             .in("assistant_message_id", assistantIds);
           if (selectionError) throw selectionError;
-          const selectedById = new Map((selected ?? []).map((item) => [item.assistant_message_id, item.content]));
-          pageRows = pageRows.map((item) => ({ ...item, content: selectedById.get(item.id) ?? item.content }));
+          const selectedById = new Map(
+            (selected ?? []).map((item) => [item.assistant_message_id, item.content]),
+          );
+          pageRows = pageRows.map((item) => ({
+            ...item,
+            content: selectedById.get(item.id) ?? item.content,
+          }));
         }
       }
       if (requestId !== historyRequestIdRef.current) return;
@@ -391,7 +579,9 @@ export function ChatWindow({ character, story, stored, user }: {
       if (historyScrollRef.current) historyScrollRef.current.scrollTop = 0;
     } catch (error) {
       if (requestId === historyRequestIdRef.current) {
-        setHistoryError(error instanceof Error ? error.message : "Não foi possível carregar o histórico.");
+        setHistoryError(
+          error instanceof Error ? error.message : "Não foi possível carregar o histórico.",
+        );
       }
     } finally {
       if (requestId === historyRequestIdRef.current) setHistoryLoading(false);
@@ -401,49 +591,54 @@ export function ChatWindow({ character, story, stored, user }: {
   const initial = useMemo<UIMessage[]>(() => toPersistedChatMessages(stored), [stored]);
   const regenerateIdRef = useRef<string | null>(null);
   const pendingClientMessageIdRef = useRef<string | null>(null);
-  const [unconfirmedTurn, setUnconfirmedTurn] = useState<PendingTurn | null>(() => readPendingTurn(chatStorage,user.id,conversationId));
+  const [unconfirmedTurn, setUnconfirmedTurn] = useState<PendingTurn | null>(() =>
+    readPendingTurn(chatStorage, user.id, conversationId),
+  );
   const [checkingTurn, setCheckingTurn] = useState(false);
   const [turnCheckError, setTurnCheckError] = useState<string | null>(null);
   const submittedTurnRef = useRef<{ id: string; text: string } | null>(null);
   const retryMessageIdRef = useRef<string | null>(null);
   const transport = useMemo(
-    () => new DefaultChatTransport({
-      api,
-      headers: async (): Promise<Record<string, string>> => {
-        const { data } = await supabase.auth.getSession();
-        return data.session ? { Authorization: `Bearer ${data.session.access_token}` } : {};
-      },
-      prepareSendMessagesRequest: ({ messages, headers }) => {
-        // SDK regeneration may still expose the previous assistant while
-        // preparing its request. Always send the real preceding user turn.
-        const last = regenerateIdRef.current
-          ? [...messages].reverse().find((item) => item.role === "user")
-          : messages[messages.length - 1];
-        const text = (last?.parts ?? []).map((part) => (part.type === "text" ? part.text : "")).join("");
-        return {
-          ...(headers ? { headers } : {}),
-          body: {
-            ...(storyId ? { storyId } : {}),
-            characterId: character.id,
-            text,
-            thoughts: thoughtsRef.current,
-            provider: aiProviderRef.current,
-            knowledgeMode: knowledgeModeRef.current,
-            supportingCastMode: supportingCastRef.current,
-            personaId: personaIdRef.current === "none" ? null : personaIdRef.current,
-            clientMessageId: pendingClientMessageIdRef.current,
-            ...activeChatTurnIds(regenerateIdRef.current, retryMessageIdRef.current),
-          },
-        };
-      },
-    }),
+    () =>
+      new DefaultChatTransport({
+        api,
+        headers: async (): Promise<Record<string, string>> => {
+          const { data } = await supabase.auth.getSession();
+          return data.session ? { Authorization: `Bearer ${data.session.access_token}` } : {};
+        },
+        prepareSendMessagesRequest: ({ messages, headers }) => {
+          // SDK regeneration may still expose the previous assistant while
+          // preparing its request. Always send the real preceding user turn.
+          const last = regenerateIdRef.current
+            ? [...messages].reverse().find((item) => item.role === "user")
+            : messages[messages.length - 1];
+          const text = (last?.parts ?? [])
+            .map((part) => (part.type === "text" ? part.text : ""))
+            .join("");
+          return {
+            ...(headers ? { headers } : {}),
+            body: {
+              ...(storyId ? { storyId } : {}),
+              characterId: character.id,
+              text,
+              thoughts: thoughtsRef.current,
+              provider: aiProviderRef.current,
+              knowledgeMode: knowledgeModeRef.current,
+              supportingCastMode: supportingCastRef.current,
+              personaId: personaIdRef.current === "none" ? null : personaIdRef.current,
+              clientMessageId: pendingClientMessageIdRef.current,
+              ...activeChatTurnIds(regenerateIdRef.current, retryMessageIdRef.current),
+            },
+          };
+        },
+      }),
     [api, character.id, storyId],
   );
   const { messages, sendMessage, regenerate, status, error, setMessages, stop } = useChat({
     id: conversationId,
     messages: initial,
     transport,
-    throttle:50,
+    throttle: 50,
     onFinish: () => {
       const fromAlternative = regenerateIdRef.current !== null;
       regenerateIdRef.current = null;
@@ -452,7 +647,7 @@ export function ChatWindow({ character, story, stored, user }: {
       const finishedTurn = submittedTurnRef.current;
       submittedTurnRef.current = null;
       // Keep the lock until the persisted conversation is synchronized.
-      void reconcileFinishedTurn(fromAlternative,finishedTurn);
+      void reconcileFinishedTurn(fromAlternative, finishedTurn);
     },
     onError: () => {
       const fromAlternative = regenerateIdRef.current !== null;
@@ -476,7 +671,9 @@ export function ChatWindow({ character, story, stored, user }: {
         qc.fetchQuery(messageQuery),
         qc.invalidateQueries({ queryKey: versionsKey }),
         qc.invalidateQueries({ queryKey: ["story-memory", character.id, user.id] }),
-        qc.invalidateQueries({ queryKey: [story ? "chat-rail-stories" : "chat-rail-legacy", user.id] }),
+        qc.invalidateQueries({
+          queryKey: [story ? "chat-rail-stories" : "chat-rail-legacy", user.id],
+        }),
       ]);
       if (failedTurn) await verifyPendingTurn(failedTurn);
       // Regeneration SDK replies have temporary IDs. Always use the real
@@ -492,11 +689,11 @@ export function ChatWindow({ character, story, stored, user }: {
 
   // useChat only consumes initial messages on mount. Refresh its local state
   // when the persisted history changes, but never during an active generation.
-  const syncedStoredRows=useRef(stored);
+  const syncedStoredRows = useRef(stored);
   useEffect(() => {
     if (status === "submitted" || status === "streaming") return;
-    if (samePersistedRows(syncedStoredRows.current,stored)) return;
-    syncedStoredRows.current=stored;
+    if (samePersistedRows(syncedStoredRows.current, stored)) return;
+    syncedStoredRows.current = stored;
     setMessages(initial);
   }, [stored, initial, setMessages, status]);
 
@@ -507,37 +704,56 @@ export function ChatWindow({ character, story, stored, user }: {
   const busy = status === "submitted" || status === "streaming";
   async function verifyPendingTurn(turn: PendingTurn) {
     // Exact persisted UUID, not the latest 100 cached messages.
-    const id = storyId ?? await resolveLegacyStory(supabase,user.id,character.id);
-    const { data, error } = await scopeConversation(supabase.from("messages").select("id").eq("id",turn.id)
-      .eq("user_id",user.id).eq("character_id",character.id).eq("role","user"),id).maybeSingle();
-    if(error) throw error;
-    if(data) {
-      clearPendingTurn(chatStorage,user.id,conversationId,turn.id);
-      setUnconfirmedTurn(current=>current?.id===turn.id?null:current);
+    const id = storyId ?? (await resolveLegacyStory(supabase, user.id, character.id));
+    const { data, error } = await scopeConversation(
+      supabase
+        .from("messages")
+        .select("id")
+        .eq("id", turn.id)
+        .eq("user_id", user.id)
+        .eq("character_id", character.id)
+        .eq("role", "user"),
+      id,
+    ).maybeSingle();
+    if (error) throw error;
+    if (data) {
+      clearPendingTurn(chatStorage, user.id, conversationId, turn.id);
+      setUnconfirmedTurn((current) => (current?.id === turn.id ? null : current));
       return true;
     }
     return false;
   }
   async function checkUnconfirmed() {
-    if(!unconfirmedTurn || checkingTurn || busy) return;
-    setCheckingTurn(true);setTurnCheckError(null);
+    if (!unconfirmedTurn || checkingTurn || busy) return;
+    setCheckingTurn(true);
+    setTurnCheckError(null);
     try {
-      const found=await verifyPendingTurn(unconfirmedTurn);
-      const fresh=await qc.fetchQuery(messageQuery);
+      const found = await verifyPendingTurn(unconfirmedTurn);
+      const fresh = await qc.fetchQuery(messageQuery);
       setMessages(toPersistedChatMessages(fresh));
-      if(!found) setTurnCheckError("O envio não foi encontrado. Você pode repetir exatamente o mesmo envio, sem gerar outro identificador.");
-    } catch { setTurnCheckError("Não foi possível consultar o histórico. A cópia continua preservada."); }
-    finally { setCheckingTurn(false); }
+      if (!found)
+        setTurnCheckError(
+          "O envio não foi encontrado. Você pode repetir exatamente o mesmo envio, sem gerar outro identificador.",
+        );
+    } catch {
+      setTurnCheckError("Não foi possível consultar o histórico. A cópia continua preservada.");
+    } finally {
+      setCheckingTurn(false);
+    }
   }
   const sendOnce = (text: string, retry?: PendingTurn) => {
-    if (sendingLock.current || busy || versionChanging || !text.trim() || text.length>50000) return;
-    const existing=readPendingTurn(chatStorage,user.id,conversationId);
-    if(existing && existing.id!==retry?.id) { setUnconfirmedTurn(existing); return; }
+    if (sendingLock.current || busy || versionChanging || !text.trim() || text.length > 50000)
+      return;
+    const existing = readPendingTurn(chatStorage, user.id, conversationId);
+    if (existing && existing.id !== retry?.id) {
+      setUnconfirmedTurn(existing);
+      return;
+    }
     sendingLock.current = true;
     setErrorHidden(true);
     const clientMessageId = retry?.id ?? crypto.randomUUID();
-    savePendingTurn(chatStorage,user.id,conversationId,{id:clientMessageId,text});
-    setUnconfirmedTurn({id:clientMessageId,text});
+    savePendingTurn(chatStorage, user.id, conversationId, { id: clientMessageId, text });
+    setUnconfirmedTurn({ id: clientMessageId, text });
     setTurnCheckError(null);
     pendingClientMessageIdRef.current = clientMessageId;
     submittedTurnRef.current = { id: clientMessageId, text };
@@ -545,7 +761,7 @@ export function ChatWindow({ character, story, stored, user }: {
       console.error("chat_send_failed");
       try {
         const saved = await qc.fetchQuery(messageQuery);
-        await verifyPendingTurn({id:clientMessageId,text});
+        await verifyPendingTurn({ id: clientMessageId, text });
         // A failed request must not leave an optimistic, unsaved SDK turn
         // visible after the authoritative database snapshot is available.
         setMessages(toPersistedChatMessages(saved));
@@ -594,20 +810,28 @@ export function ChatWindow({ character, story, stored, user }: {
   }, [error]);
   const visibleMessageStart = Math.max(0, messages.length - visibleCount);
   const visibleMessages = messages.slice(visibleMessageStart);
-  const assistantOrdinals=useMemo(()=>assistantTurnOrdinals(messages),[messages]);
+  const assistantOrdinals = useMemo(() => assistantTurnOrdinals(messages), [messages]);
 
   async function exportChat(format: "txt" | "json") {
     if (exporting || busy || versionChanging || deletingMessages || sendingLock.current) return;
     setExporting(true);
     try {
-      const snapshot = await readStoryExport(user.id, { id: character.id, name: character.name }, storyId);
+      const snapshot = await readStoryExport(
+        user.id,
+        { id: character.id, name: character.name },
+        storyId,
+      );
       if (!snapshot.messages.length) {
         window.alert("Esta conversa ainda não possui mensagens salvas para exportar.");
         return;
       }
       saveStoryExportFile(snapshot, format);
     } catch (exportError) {
-      window.alert(exportError instanceof Error ? exportError.message : "Não foi possível exportar a história.");
+      window.alert(
+        exportError instanceof Error
+          ? exportError.message
+          : "Não foi possível exportar a história.",
+      );
     } finally {
       setExporting(false);
     }
@@ -648,12 +872,25 @@ export function ChatWindow({ character, story, stored, user }: {
       deletionConfirmed = true;
       const fresh = await qc.fetchQuery(messageQuery);
       setMessages(toPersistedChatMessages(fresh));
-      await Promise.all([qc.invalidateQueries({ queryKey: versionsKey }), qc.invalidateQueries({ queryKey: [story ? "chat-rail-stories" : "chat-rail-legacy", user.id] }), qc.invalidateQueries({ queryKey: ["story-notes-anchor", character.id, user.id] }), qc.invalidateQueries({ queryKey: ["story-memory", character.id, user.id] })]);
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: versionsKey }),
+        qc.invalidateQueries({
+          queryKey: [story ? "chat-rail-stories" : "chat-rail-legacy", user.id],
+        }),
+        qc.invalidateQueries({ queryKey: ["story-notes-anchor", character.id, user.id] }),
+        qc.invalidateQueries({ queryKey: ["story-memory", character.id, user.id] }),
+      ]);
     } catch (deleteError) {
       if (deletionConfirmed) {
-        alert("A exclusão foi confirmada, mas não foi possível atualizar a tela. Recarregue a conversa.");
+        alert(
+          "A exclusão foi confirmada, mas não foi possível atualizar a tela. Recarregue a conversa.",
+        );
       } else {
-        alert(deleteError instanceof Error ? deleteError.message : "Não foi possível limpar a conversa.");
+        alert(
+          deleteError instanceof Error
+            ? deleteError.message
+            : "Não foi possível limpar a conversa.",
+        );
       }
     } finally {
       setDeletingMessages(false);
@@ -661,11 +898,8 @@ export function ChatWindow({ character, story, stored, user }: {
     }
   }
 
-
   function messageText(message: UIMessage) {
-    return (message.parts ?? [])
-      .map((part) => (part.type === "text" ? part.text : ""))
-      .join("");
+    return (message.parts ?? []).map((part) => (part.type === "text" ? part.text : "")).join("");
   }
 
   async function deleteFailedMessage() {
@@ -699,8 +933,11 @@ export function ChatWindow({ character, story, stored, user }: {
         .filter((part) => part.type === "text")
         .map((part) => part.text)
         .join("");
-      if (lastVisible?.id !== pending.id || lastVisible.role !== "user" ||
-          visibleText.trim() !== pending.content.trim()) {
+      if (
+        lastVisible?.id !== pending.id ||
+        lastVisible.role !== "user" ||
+        visibleText.trim() !== pending.content.trim()
+      ) {
         setMessages(toPersistedChatMessages(history));
         alert("O histórico foi sincronizado. Clique novamente para recuperar a resposta.");
         return;
@@ -715,7 +952,9 @@ export function ChatWindow({ character, story, stored, user }: {
       retryMessageIdRef.current = null;
       pendingClientMessageIdRef.current = null;
       await qc.invalidateQueries({ queryKey: messageQuery.queryKey });
-      alert(retryError instanceof Error ? retryError.message : "Não foi possível recuperar a resposta.");
+      alert(
+        retryError instanceof Error ? retryError.message : "Não foi possível recuperar a resposta.",
+      );
     } finally {
       // Keep the send lock until useChat finishes or fails the generation.
       // A rejected regenerate() promise must release it here, however.
@@ -729,7 +968,9 @@ export function ChatWindow({ character, story, stored, user }: {
     const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     if (!uuid.test(message.id)) return null;
     const saved = stored.find((item) => item.id === message.id);
-    return saved && saved.role === message.role && saved.content.trim() === messageText(message).trim()
+    return saved &&
+      saved.role === message.role &&
+      saved.content.trim() === messageText(message).trim()
       ? saved.id
       : null;
   }
@@ -739,7 +980,9 @@ export function ChatWindow({ character, story, stored, user }: {
     if (!confirm("Apagar esta mensagem permanentemente?")) return;
     const databaseId = persistedMessageId(message);
     if (!databaseId) {
-      alert("Não foi possível identificar esta mensagem com segurança. Atualize a conversa e tente novamente.");
+      alert(
+        "Não foi possível identificar esta mensagem com segurança. Atualize a conversa e tente novamente.",
+      );
       return;
     }
     sendingLock.current = true;
@@ -751,12 +994,23 @@ export function ChatWindow({ character, story, stored, user }: {
       // No optimistic filter: another tab may have altered linked responses.
       const fresh = await qc.fetchQuery(messageQuery);
       setMessages(toPersistedChatMessages(fresh));
-      await Promise.all([qc.invalidateQueries({ queryKey: versionsKey }), qc.invalidateQueries({ queryKey: [story ? "chat-rail-stories" : "chat-rail-legacy", user.id] }), qc.invalidateQueries({ queryKey: ["story-notes-anchor", character.id, user.id] }), qc.invalidateQueries({ queryKey: ["story-memory", character.id, user.id] })]);
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: versionsKey }),
+        qc.invalidateQueries({
+          queryKey: [story ? "chat-rail-stories" : "chat-rail-legacy", user.id],
+        }),
+        qc.invalidateQueries({ queryKey: ["story-notes-anchor", character.id, user.id] }),
+        qc.invalidateQueries({ queryKey: ["story-memory", character.id, user.id] }),
+      ]);
     } catch (deleteError) {
       if (deletionConfirmed) {
         alert("A mensagem foi apagada, mas a tela não sincronizou. Atualize a conversa.");
       } else {
-        alert(deleteError instanceof Error ? deleteError.message : "Não foi possível apagar a mensagem.");
+        alert(
+          deleteError instanceof Error
+            ? deleteError.message
+            : "Não foi possível apagar a mensagem.",
+        );
       }
     } finally {
       setDeletingMessages(false);
@@ -775,8 +1029,13 @@ export function ChatWindow({ character, story, stored, user }: {
     const id = persistedMessageId(message);
     const latest = stored[stored.length - 1];
     const parent = stored[stored.length - 2];
-    if (!id || index !== messages.length - 1 || latest?.id !== id ||
-        parent?.role !== "user" || latest.reply_to_message_id !== parent.id) {
+    if (
+      !id ||
+      index !== messages.length - 1 ||
+      latest?.id !== id ||
+      parent?.role !== "user" ||
+      latest.reply_to_message_id !== parent.id
+    ) {
       alert("Somente a última resposta salva pode ser regenerada. Atualize a conversa.");
       return;
     }
@@ -798,14 +1057,20 @@ export function ChatWindow({ character, story, stored, user }: {
       } finally {
         sendingLock.current = false;
       }
-      alert(generationError instanceof Error ? generationError.message : "Não foi possível gerar uma alternativa.");
+      alert(
+        generationError instanceof Error
+          ? generationError.message
+          : "Não foi possível gerar uma alternativa.",
+      );
     }
   }
 
   async function selectResponseVersion(assistantMessageId: string, versionId: string | null) {
     if (busy || versionChanging || sendingLock.current || !responseVersionsEnabled) return;
     if (stored[stored.length - 1]?.id !== assistantMessageId) {
-      alert("Para preservar a cronologia, versões anteriores ficam disponíveis apenas para consulta.");
+      alert(
+        "Para preservar a cronologia, versões anteriores ficam disponíveis apenas para consulta.",
+      );
       return;
     }
     // Synchronous lock covers the brief gap before React renders disabled controls.
@@ -823,8 +1088,14 @@ export function ChatWindow({ character, story, stored, user }: {
             p_version_id: versionId!,
           });
       if (selectError) throw selectError;
-      if (!selected) throw new Error("A história avançou ou uma geração está em andamento. Atualize a conversa.");
-      await Promise.all([qc.invalidateQueries({ queryKey: versionsKey }), qc.invalidateQueries({ queryKey: ["story-memory", character.id, user.id] })]);
+      if (!selected)
+        throw new Error(
+          "A história avançou ou uma geração está em andamento. Atualize a conversa.",
+        );
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: versionsKey }),
+        qc.invalidateQueries({ queryKey: ["story-memory", character.id, user.id] }),
+      ]);
     } catch (error) {
       alert(error instanceof Error ? error.message : "Não foi possível selecionar esta versão.");
     } finally {
@@ -840,42 +1111,88 @@ export function ChatWindow({ character, story, stored, user }: {
 
   return (
     <TooltipProvider>
-      <Dialog open={versionViewerMessageId !== null} onOpenChange={(open) => { if (!open) setVersionViewerMessageId(null); }}>
+      <Dialog
+        open={versionViewerMessageId !== null}
+        onOpenChange={(open) => {
+          if (!open) setVersionViewerMessageId(null);
+        }}
+      >
         <DialogContent className="max-h-[85dvh] overflow-y-auto">
           <DialogTitle>Versões da resposta</DialogTitle>
-          <DialogDescription>Versões antigas estão disponíveis para consulta. A continuidade permanece vinculada à versão escolhida quando a conversa avançou.</DialogDescription>
+          <DialogDescription>
+            Versões antigas estão disponíveis para consulta. A continuidade permanece vinculada à
+            versão escolhida quando a conversa avançou.
+          </DialogDescription>
           {versionViewerMessageId && (
             <div className="space-y-3">
-              {viewedVersionsLoading && <p className="text-sm text-muted-foreground">Carregando versões...</p>}
-              {viewedVersionsError && <p role="alert" className="text-sm text-destructive">{viewedVersionsError.message}</p>}
+              {viewedVersionsLoading && (
+                <p className="text-sm text-muted-foreground">Carregando versões...</p>
+              )}
+              {viewedVersionsError && (
+                <p role="alert" className="text-sm text-destructive">
+                  {viewedVersionsError.message}
+                </p>
+              )}
               {viewedVersions?.map((item, index) => (
                 <div key={item.id} className="rounded-xl border border-border p-3">
-                  <p className="mb-2 text-xs font-medium text-muted-foreground">Versão {index + 1}{item.selected ? " · Escolhida" : ""}</p>
-                  <div className="whitespace-pre-wrap break-words text-sm">{visibleNarrativeText(item.content, showThoughts)}</div>
+                  <p className="mb-2 text-xs font-medium text-muted-foreground">
+                    Versão {index + 1}
+                    {item.selected ? " · Escolhida" : ""}
+                  </p>
+                  <div className="whitespace-pre-wrap break-words text-sm">
+                    {visibleNarrativeText(item.content, showThoughts)}
+                  </div>
                 </div>
               ))}
             </div>
           )}
         </DialogContent>
       </Dialog>
-      <Dialog open={historyDialog} onOpenChange={(open) => {
-        setHistoryDialog(open);
-        if (!open) historyRequestIdRef.current += 1;
-      }}>
+      <Dialog
+        open={historyDialog}
+        onOpenChange={(open) => {
+          setHistoryDialog(open);
+          if (!open) historyRequestIdRef.current += 1;
+        }}
+      >
         <DialogContent className="flex h-[85dvh] max-h-[760px] w-[calc(100%-2rem)] max-w-2xl flex-col overflow-hidden">
           <DialogTitle>Histórico desde o início</DialogTitle>
-          <DialogDescription>Consulte as mensagens antigas sem alterar a conversa atual. Exibindo até 30 por página, em ordem cronológica.</DialogDescription>
-          <div ref={historyScrollRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain py-2">
-            {historyLoading && <p className="text-sm text-muted-foreground">Carregando mensagens...</p>}
+          <DialogDescription>
+            Consulte as mensagens antigas sem alterar a conversa atual. Exibindo até 30 por página,
+            em ordem cronológica.
+          </DialogDescription>
+          <div
+            ref={historyScrollRef}
+            className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain py-2"
+          >
+            {historyLoading && (
+              <p className="text-sm text-muted-foreground">Carregando mensagens...</p>
+            )}
             {historyError && <p className="text-sm text-destructive">{historyError}</p>}
-            {!historyLoading && !historyError && historyRows.length === 0 && <p className="text-sm text-muted-foreground">Nenhuma mensagem nesta página.</p>}
+            {!historyLoading && !historyError && historyRows.length === 0 && (
+              <p className="text-sm text-muted-foreground">Nenhuma mensagem nesta página.</p>
+            )}
             {historyRows.map((message) => (
               <div key={message.id} className="rounded-xl border border-border/60 p-3">
-                <p className="mb-2 text-xs font-semibold text-muted-foreground">{message.role === "user" ? "Você" : character.name}</p>
-                <div className="whitespace-pre-wrap break-words text-sm leading-relaxed">{message.role === "assistant" ? visibleNarrativeText(message.content, showThoughts) : message.content}</div>
+                <p className="mb-2 text-xs font-semibold text-muted-foreground">
+                  {message.role === "user" ? "Você" : character.name}
+                </p>
+                <div className="whitespace-pre-wrap break-words text-sm leading-relaxed">
+                  {message.role === "assistant"
+                    ? visibleNarrativeText(message.content, showThoughts)
+                    : message.content}
+                </div>
                 {responseVersionsEnabled && message.role === "assistant" && (
-                  <Button type="button" variant="outline" size="sm" className="mt-3"
-                    onClick={() => { setHistoryDialog(false); setVersionViewerMessageId(message.id); }}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="mt-3"
+                    onClick={() => {
+                      setHistoryDialog(false);
+                      setVersionViewerMessageId(message.id);
+                    }}
+                  >
                     Consultar versões desta resposta
                   </Button>
                 )}
@@ -883,9 +1200,25 @@ export function ChatWindow({ character, story, stored, user }: {
             ))}
           </div>
           <div className="flex shrink-0 items-center justify-between gap-3 border-t border-border pt-3">
-            <Button type="button" variant="outline" size="sm" disabled={historyLoading || historyPage === 0} onClick={() => void loadHistoryPage(historyPage - 1)}>Anterior</Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={historyLoading || historyPage === 0}
+              onClick={() => void loadHistoryPage(historyPage - 1)}
+            >
+              Anterior
+            </Button>
             <span className="text-xs text-muted-foreground">Página {historyPage + 1}</span>
-            <Button type="button" variant="outline" size="sm" disabled={historyLoading || !historyHasMore} onClick={() => void loadHistoryPage(historyPage + 1)}>Próxima</Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={historyLoading || !historyHasMore}
+              onClick={() => void loadHistoryPage(historyPage + 1)}
+            >
+              Próxima
+            </Button>
           </div>
         </DialogContent>
       </Dialog>
@@ -904,57 +1237,146 @@ export function ChatWindow({ character, story, stored, user }: {
       <Dialog open={personaDialog} onOpenChange={setPersonaDialog}>
         <DialogContent className="max-h-[85dvh] overflow-y-auto">
           <DialogTitle>{editingPersonaId ? "Editar persona" : "Criar persona"}</DialogTitle>
-          <DialogDescription>Descreva sua protagonista. A IA não poderá controlar as ações dela.</DialogDescription>
-          <label className="space-y-1 text-sm">Nome
-            <Input maxLength={80} value={personaName} onChange={(e) => setPersonaName(e.target.value)} placeholder="Nome da persona" />
+          <DialogDescription>
+            Descreva sua protagonista. A IA não poderá controlar as ações dela.
+          </DialogDescription>
+          <label className="space-y-1 text-sm">
+            Nome
+            <Input
+              maxLength={80}
+              value={personaName}
+              onChange={(e) => setPersonaName(e.target.value)}
+              placeholder="Nome da persona"
+            />
           </label>
-          <label className="space-y-1 text-sm">Descrição e características
-            <Textarea maxLength={6000} rows={7} value={personaDescription} onChange={(e) => setPersonaDescription(e.target.value)} placeholder="Aparência, personalidade, história, relações e informações importantes..." />
+          <label className="space-y-1 text-sm">
+            Descrição e características
+            <Textarea
+              maxLength={6000}
+              rows={7}
+              value={personaDescription}
+              onChange={(e) => setPersonaDescription(e.target.value)}
+              placeholder="Aparência, personalidade, história, relações e informações importantes..."
+            />
           </label>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            {editingPersonaId ? <Button variant="ghost" className="text-destructive" disabled={personaSaving} onClick={() => void deletePersona()}><Trash2 className="size-4" /> Excluir</Button> : <span />}
-            <Button disabled={!personaName.trim() || personaSaving} onClick={() => void savePersona()}>{personaSaving ? "Salvando..." : "Salvar persona"}</Button>
+            {editingPersonaId ? (
+              <Button
+                variant="ghost"
+                className="text-destructive"
+                disabled={personaSaving}
+                onClick={() => void deletePersona()}
+              >
+                <Trash2 className="size-4" /> Excluir
+              </Button>
+            ) : (
+              <span />
+            )}
+            <Button
+              disabled={!personaName.trim() || personaSaving}
+              onClick={() => void savePersona()}
+            >
+              {personaSaving ? "Salvando..." : "Salvar persona"}
+            </Button>
           </div>
         </DialogContent>
       </Dialog>
       <div className="relative flex h-full min-h-0 flex-col overflow-hidden bg-background">
         {image && (
           <div className="pointer-events-none absolute inset-0 sm:hidden" aria-hidden="true">
-            <img referrerPolicy="no-referrer" src={image} alt="" className="size-full object-cover" />
+            <img
+              referrerPolicy="no-referrer"
+              src={image}
+              alt=""
+              className="size-full object-cover"
+            />
             <div className="absolute inset-0 bg-chat-overlay backdrop-blur-[2px]" />
           </div>
         )}
 
         <header className="relative z-20 grid h-16 shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 border-b border-border/50 bg-background/80 px-3 backdrop-blur-xl sm:h-auto sm:px-5 sm:py-3">
-          <Button asChild variant="ghost" size="icon" className="shrink-0 rounded-full" aria-label={story ? "Voltar à biblioteca de histórias" : "Voltar ao catálogo"}>
-            {story ? <Link to="/library/$characterId" params={{characterId: character.id}}><ChevronLeft /></Link> : <Link to="/dashboard"><ChevronLeft /></Link>}
+          <Button
+            asChild
+            variant="ghost"
+            size="icon"
+            className="shrink-0 rounded-full"
+            aria-label={story ? "Voltar à biblioteca de histórias" : "Voltar ao catálogo"}
+          >
+            {story ? (
+              <Link to="/library/$characterId" params={{ characterId: character.id }}>
+                <ChevronLeft />
+              </Link>
+            ) : (
+              <Link to="/dashboard">
+                <ChevronLeft />
+              </Link>
+            )}
           </Button>
-          <button type="button" onClick={() => setOpenInfo(true)} className="flex min-w-0 items-center justify-center gap-2 text-left" aria-label={`Abrir cartão de ${character.name}`}>
+          <button
+            type="button"
+            onClick={() => setOpenInfo(true)}
+            className="flex min-w-0 items-center justify-center gap-2 text-left"
+            aria-label={`Abrir cartão de ${character.name}`}
+          >
             <Avatar character={character} className="size-8 text-base" />
-            <span className="truncate font-sans text-sm font-semibold">{character.name}{story ? ` · ${story.title}` : ""}</span>
+            <span className="truncate font-sans text-sm font-semibold">
+              {character.name}
+              {story ? ` · ${story.title}` : ""}
+            </span>
           </button>
-          <Button type="button" variant="ghost" size="icon" className="shrink-0 rounded-full"
-            onClick={() => openConversationMenu("settings")} aria-label="Abrir configurações da conversa">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="shrink-0 rounded-full"
+            onClick={() => openConversationMenu("settings")}
+            aria-label="Abrir configurações da conversa"
+          >
             <Settings2 className="size-5" />
           </Button>
         </header>
 
         <Conversation className="relative z-10 min-h-0">
           <ConversationContent className="mx-auto w-full max-w-3xl gap-5 px-4 pb-8 pt-6 sm:px-5 sm:py-8">
-            {character.opening_scene && <Bubble role="assistant" text={character.opening_scene} showThoughts={showThoughts} />}
+            {character.opening_scene && (
+              <Bubble role="assistant" text={character.opening_scene} showThoughts={showThoughts} />
+            )}
             {visibleMessageStart === 0 && stored.length >= 100 && (
               <div className="pb-2 text-center">
-                <p className="mb-2 text-xs text-muted-foreground">A tela carrega somente as mensagens mais recentes; consulte todas as páginas no histórico.</p>
-                <Button type="button" variant="outline" size="sm"
-                  onClick={() => { setHistoryDialog(true); void loadHistoryPage(0); }}>
+                <p className="mb-2 text-xs text-muted-foreground">
+                  A tela carrega somente as mensagens mais recentes; consulte todas as páginas no
+                  histórico.
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setHistoryDialog(true);
+                    void loadHistoryPage(0);
+                  }}
+                >
                   Consultar histórico completo
                 </Button>
               </div>
             )}
-            {versionsLoadError && <div role="alert" className="rounded-xl border p-3 text-sm">Não foi possível consultar as versões selecionadas. As respostas originais podem estar visíveis. <Button variant="outline" size="sm" onClick={()=>void refreshVersions()}>Tentar novamente</Button></div>}
+            {versionsLoadError && (
+              <div role="alert" className="rounded-xl border p-3 text-sm">
+                Não foi possível consultar as versões selecionadas. As respostas originais podem
+                estar visíveis.{" "}
+                <Button variant="outline" size="sm" onClick={() => void refreshVersions()}>
+                  Tentar novamente
+                </Button>
+              </div>
+            )}
             {visibleMessageStart > 0 && (
               <div className="py-2 text-center">
-                <Button type="button" variant="outline" size="sm" onClick={() => setVisibleCount((count) => count + 15)}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setVisibleCount((count) => count + 15)}
+                >
                   Carregar 15 mensagens anteriores ({visibleMessageStart} disponíveis)
                 </Button>
               </div>
@@ -963,12 +1385,14 @@ export function ChatWindow({ character, story, stored, user }: {
               const index = visibleMessageStart + visibleIndex;
               const isLatestMessage = index === messages.length - 1;
               const canManageAssistant = message.role === "assistant";
-              const overview=versionsByMessage.get(message.id);
-              const versions=overview?.version_ids??[];
-              const versionCount=overview?.version_count??0;
-              const shownText=overview?.selected_content??messageText(message);
-              const selectedIndex=overview?.selected_id?versions.indexOf(overview.selected_id)+1:0;
-              const savedMessage=persistedById.get(message.id);
+              const overview = versionsByMessage.get(message.id);
+              const versions = overview?.version_ids ?? [];
+              const versionCount = overview?.version_count ?? 0;
+              const shownText = overview?.selected_content ?? messageText(message);
+              const selectedIndex = overview?.selected_id
+                ? versions.indexOf(overview.selected_id) + 1
+                : 0;
+              const savedMessage = persistedById.get(message.id);
               const newestSaved = stored[stored.length - 1];
               const precedingSaved = stored[stored.length - 2];
               const canGenerateNewVersion =
@@ -987,33 +1411,73 @@ export function ChatWindow({ character, story, stored, user }: {
                 isLatestMessage &&
                 !error &&
                 !busy &&
-                savedMessage?.role==="user" && savedMessage.content.trim()===messageText(message).trim();
+                savedMessage?.role === "user" &&
+                savedMessage.content.trim() === messageText(message).trim();
 
               return (
                 <div key={message.id} className="group/message" data-chat-message={message.id}>
                   <Bubble role={message.role} showThoughts={showThoughts} text={shownText} />
-                  {(
-                    <div className={`mt-1 flex flex-wrap items-center gap-1 px-1 ${message.role === "user" ? "justify-end" : "justify-start"}`}>
-                      {canManageAssistant && versionCount > 0 && (
-                        isLatestMessage && stored[stored.length - 1]?.id === message.id && versions.length===versionCount
-                          ? <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                              <Button type="button" variant="ghost" size="icon" className="size-7 rounded-full"
-                                aria-label="Versão anterior" disabled={busy || versionChanging || deletingMessages || selectedIndex === 0}
-                                onClick={() => void selectResponseVersion(message.id, selectedIndex <= 1 ? null : versions[selectedIndex - 2]!)}>
-                                <ChevronLeft className="size-3.5" />
-                              </Button>
-                              <span className="tabular-nums">{selectedIndex + 1}/{versions.length + 1}</span>
-                              <Button type="button" variant="ghost" size="icon" className="size-7 rounded-full"
-                                aria-label="Próxima versão" disabled={busy || versionChanging || deletingMessages || selectedIndex >= versions.length}
-                                onClick={() => void selectResponseVersion(message.id, versions[selectedIndex]!)}>
-                                <ChevronRight className="size-3.5" />
-                              </Button>
-                            </div>
-                          : <Button type="button" variant="ghost" size="sm" className="h-8 rounded-full px-2.5 text-xs"
-                              onClick={() => setVersionViewerMessageId(message.id)}>
-                              Ver {versionCount + 1} versões
+                  {
+                    <div
+                      className={`mt-1 flex flex-wrap items-center gap-1 px-1 ${message.role === "user" ? "justify-end" : "justify-start"}`}
+                    >
+                      {canManageAssistant &&
+                        versionCount > 0 &&
+                        (isLatestMessage &&
+                        stored[stored.length - 1]?.id === message.id &&
+                        versions.length === versionCount ? (
+                          <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="size-7 rounded-full"
+                              aria-label="Versão anterior"
+                              disabled={
+                                busy || versionChanging || deletingMessages || selectedIndex === 0
+                              }
+                              onClick={() =>
+                                void selectResponseVersion(
+                                  message.id,
+                                  selectedIndex <= 1 ? null : versions[selectedIndex - 2]!,
+                                )
+                              }
+                            >
+                              <ChevronLeft className="size-3.5" />
                             </Button>
-                      )}
+                            <span className="tabular-nums">
+                              {selectedIndex + 1}/{versions.length + 1}
+                            </span>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="size-7 rounded-full"
+                              aria-label="Próxima versão"
+                              disabled={
+                                busy ||
+                                versionChanging ||
+                                deletingMessages ||
+                                selectedIndex >= versions.length
+                              }
+                              onClick={() =>
+                                void selectResponseVersion(message.id, versions[selectedIndex]!)
+                              }
+                            >
+                              <ChevronRight className="size-3.5" />
+                            </Button>
+                          </div>
+                        ) : (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="h-8 rounded-full px-2.5 text-xs"
+                            onClick={() => setVersionViewerMessageId(message.id)}
+                          >
+                            Ver {versionCount + 1} versões
+                          </Button>
+                        ))}
                       {canManageAssistant && isLatestMessage && (
                         <Tooltip>
                           <TooltipTrigger asChild>
@@ -1022,7 +1486,12 @@ export function ChatWindow({ character, story, stored, user }: {
                                 type="button"
                                 variant="ghost"
                                 size="sm"
-                                disabled={busy || versionChanging || deletingMessages || !canGenerateNewVersion}
+                                disabled={
+                                  busy ||
+                                  versionChanging ||
+                                  deletingMessages ||
+                                  !canGenerateNewVersion
+                                }
                                 onClick={() => void regenerateAssistantMessage(message, index)}
                                 className="h-8 rounded-full px-2.5 text-xs text-muted-foreground opacity-100 transition hover:text-foreground sm:opacity-0 sm:group-hover/message:opacity-100"
                               >
@@ -1036,7 +1505,7 @@ export function ChatWindow({ character, story, stored, user }: {
                           )}
                         </Tooltip>
                       )}
-                      {savedMessage?.role===message.role && (
+                      {savedMessage?.role === message.role && (
                         <Button
                           type="button"
                           variant="ghost"
@@ -1049,9 +1518,10 @@ export function ChatWindow({ character, story, stored, user }: {
                             const selection = window.getSelection();
                             const node = selection?.anchorNode;
                             const container = event.currentTarget.closest("[data-chat-message]");
-                            const excerpt = node && container?.contains(node)
-                              ? selection?.toString().trim() ?? ""
-                              : "";
+                            const excerpt =
+                              node && container?.contains(node)
+                                ? (selection?.toString().trim() ?? "")
+                                : "";
                             setMemorySelectedMessage({ id: message.id, text: excerpt });
                             setStoryMemoryDialog(true);
                           }}
@@ -1071,20 +1541,34 @@ export function ChatWindow({ character, story, stored, user }: {
                         Apagar
                       </Button>
                     </div>
-                  )}
-                  {message.role==="assistant" &&
-                    savedMessage?.role==="assistant" &&
-                    !busy && shouldSuggestVisual(
+                  }
+                  {message.role === "assistant" &&
+                    savedMessage?.role === "assistant" &&
+                    !busy &&
+                    shouldSuggestVisual(
                       shownText,
-                      assistantOrdinals[index]??0,
-                      visualMode,visualFrequency,
+                      assistantOrdinals[index] ?? 0,
+                      visualMode,
+                      visualFrequency,
                     ) && (
-                    <VisualMomentCard
-                      onImage={()=>openVisual("image",{id:message.id,role:"assistant",text:shownText})}
-                      onVideo={()=>openVisual("video",{id:message.id,role:"assistant",text:shownText})}
-                      allowVideo={visualMode==="image-video"}
-                    />
-                  )}
+                      <VisualMomentCard
+                        onImage={() =>
+                          openVisual("image", {
+                            id: message.id,
+                            role: "assistant",
+                            text: shownText,
+                          })
+                        }
+                        onVideo={() =>
+                          openVisual("video", {
+                            id: message.id,
+                            role: "assistant",
+                            text: shownText,
+                          })
+                        }
+                        allowVideo={visualMode === "image-video"}
+                      />
+                    )}
                   {canGenerateFromUser && (
                     <div className="mt-1 flex justify-end px-1">
                       <Button
@@ -1103,7 +1587,9 @@ export function ChatWindow({ character, story, stored, user }: {
                 </div>
               );
             })}
-            {status === "submitted" && <Shimmer className="pl-2 text-sm">{`${character.name} está escrevendo...`}</Shimmer>}
+            {status === "submitted" && (
+              <Shimmer className="pl-2 text-sm">{`${character.name} está escrevendo...`}</Shimmer>
+            )}
             {error && !errorHidden && (
               <div className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
                 <p>{readableChatError}</p>
@@ -1121,7 +1607,10 @@ export function ChatWindow({ character, story, stored, user }: {
                       Recuperar resposta
                     </Button>
                   ) : stored[stored.length - 1]?.role === "user" ? (
-                    <p className="text-xs text-muted-foreground">A mensagem foi preservada, mas a recuperação automática ainda não está habilitada neste ambiente. Não envie novamente sem verificar o histórico.</p>
+                    <p className="text-xs text-muted-foreground">
+                      A mensagem foi preservada, mas a recuperação automática ainda não está
+                      habilitada neste ambiente. Não envie novamente sem verificar o histórico.
+                    </p>
                   ) : (
                     <p className="text-xs text-muted-foreground">
                       Não há mensagem pendente para recuperar.
@@ -1151,43 +1640,125 @@ export function ChatWindow({ character, story, stored, user }: {
         <footer className="relative z-20 shrink-0 border-t border-border/40 bg-background/85 px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-xl sm:px-5 sm:py-4">
           <div className="mx-auto max-w-3xl space-y-2">
             <div className="flex items-center gap-2 pb-1">
-              <Button type="button" size="icon" variant="outline" title="Preparar imagem da última cena"
-                aria-label="Preparar imagem da última cena" disabled={busy || deletingMessages || versionChanging}
-                onClick={()=>{
-                  const anchor= [...stored].reverse().find(m=>m.role==="assistant");
-                  openVisual("image",anchor?{id:anchor.id,role:"assistant",text:versionsByMessage.get(anchor.id)?.selected_content ?? anchor.content}:null);
+              <Button
+                type="button"
+                size="icon"
+                variant="outline"
+                title="Preparar imagem da última cena"
+                aria-label="Preparar imagem da última cena"
+                disabled={busy || deletingMessages || versionChanging}
+                onClick={() => {
+                  const anchor = [...stored].reverse().find((m) => m.role === "assistant");
+                  openVisual(
+                    "image",
+                    anchor
+                      ? {
+                          id: anchor.id,
+                          role: "assistant",
+                          text:
+                            versionsByMessage.get(anchor.id)?.selected_content ?? anchor.content,
+                        }
+                      : null,
+                  );
                 }}
-                className="size-9 shrink-0 rounded-full border-primary/35">
-                <ImageIcon className="size-4"/>
+                className="size-9 shrink-0 rounded-full border-primary/35"
+              >
+                <ImageIcon className="size-4" />
               </Button>
-              <Button type="button" size="icon" variant="outline" title="Preparar vídeo da última cena"
-                aria-label="Preparar vídeo da última cena" disabled={busy || deletingMessages || versionChanging}
-                onClick={()=>{
-                  const anchor=[...stored].reverse().find(m=>m.role==="assistant");
-                  openVisual("video",anchor?{id:anchor.id,role:"assistant",text:versionsByMessage.get(anchor.id)?.selected_content ?? anchor.content}:null);
+              <Button
+                type="button"
+                size="icon"
+                variant="outline"
+                title="Preparar vídeo da última cena"
+                aria-label="Preparar vídeo da última cena"
+                disabled={busy || deletingMessages || versionChanging}
+                onClick={() => {
+                  const anchor = [...stored].reverse().find((m) => m.role === "assistant");
+                  openVisual(
+                    "video",
+                    anchor
+                      ? {
+                          id: anchor.id,
+                          role: "assistant",
+                          text:
+                            versionsByMessage.get(anchor.id)?.selected_content ?? anchor.content,
+                        }
+                      : null,
+                  );
                 }}
-                className="size-9 shrink-0 rounded-full border-primary/35">
-                <Film className="size-4"/>
+                className="size-9 shrink-0 rounded-full border-primary/35"
+              >
+                <Film className="size-4" />
               </Button>
-              <Button type="button" variant="outline" size="sm" onClick={() => openConversationMenu("guide")}
-                className="h-9 min-w-0 flex-1 rounded-full border-primary/35 bg-chat-glass px-3 text-xs font-semibold sm:flex-none">
-                <BookOpen className="size-4 shrink-0" /> <span className="truncate">Guie a sua história</span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => openConversationMenu("guide")}
+                className="h-9 min-w-0 flex-1 rounded-full border-primary/35 bg-chat-glass px-3 text-xs font-semibold sm:flex-none"
+              >
+                <BookOpen className="size-4 shrink-0" />{" "}
+                <span className="truncate">Guie a sua história</span>
               </Button>
-              <Button type="button" variant="outline" size="sm" onClick={() => openConversationMenu("settings")}
-                className="h-9 min-w-0 flex-1 rounded-full border-primary/35 bg-chat-glass px-3 text-xs font-semibold sm:flex-none">
-                <Settings2 className="size-4 shrink-0" /> <span className="truncate">Configurações</span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => openConversationMenu("settings")}
+                className="h-9 min-w-0 flex-1 rounded-full border-primary/35 bg-chat-glass px-3 text-xs font-semibold sm:flex-none"
+              >
+                <Settings2 className="size-4 shrink-0" />{" "}
+                <span className="truncate">Configurações</span>
               </Button>
             </div>
             {unconfirmedTurn && !busy && (
               <div className="space-y-2 rounded-lg border border-border bg-card p-3 text-xs">
                 <p className="font-medium">Envio aguardando confirmação</p>
-                <p className="text-muted-foreground">Sua mensagem foi mantida neste navegador. Verifique se foi registrada antes de continuar.</p>
+                <p className="text-muted-foreground">
+                  Sua mensagem foi mantida neste navegador. Verifique se foi registrada antes de
+                  continuar.
+                </p>
                 {turnCheckError && <p role="status">{turnCheckError}</p>}
-                <details><summary>Ver texto preservado</summary><p className="max-h-24 overflow-auto whitespace-pre-wrap mt-1">{unconfirmedTurn.text}</p></details>
+                <details>
+                  <summary>Ver texto preservado</summary>
+                  <p className="max-h-24 overflow-auto whitespace-pre-wrap mt-1">
+                    {unconfirmedTurn.text}
+                  </p>
+                </details>
                 <div className="flex flex-wrap gap-2">
-                  <Button size="sm" variant="outline" disabled={checkingTurn} onClick={()=>void checkUnconfirmed()}>Verificar histórico</Button>
-                  <Button size="sm" variant="outline" disabled={checkingTurn} onClick={()=>sendOnce(unconfirmedTurn.text,unconfirmedTurn)}>Repetir mesmo envio</Button>
-                  <Button size="sm" variant="ghost" disabled={checkingTurn} onClick={()=>{if(window.confirm("Descartar apenas a cópia local? Esta ação não exclui mensagens do servidor.")){clearPendingTurn(chatStorage,user.id,conversationId,unconfirmedTurn.id);setUnconfirmedTurn(null);}}}>Descartar cópia</Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={checkingTurn}
+                    onClick={() => void checkUnconfirmed()}
+                  >
+                    Verificar histórico
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={checkingTurn}
+                    onClick={() => sendOnce(unconfirmedTurn.text, unconfirmedTurn)}
+                  >
+                    Repetir mesmo envio
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={checkingTurn}
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          "Descartar apenas a cópia local? Esta ação não exclui mensagens do servidor.",
+                        )
+                      ) {
+                        clearPendingTurn(chatStorage, user.id, conversationId, unconfirmedTurn.id);
+                        setUnconfirmedTurn(null);
+                      }
+                    }}
+                  >
+                    Descartar cópia
+                  </Button>
                 </div>
               </div>
             )}
@@ -1195,8 +1766,21 @@ export function ChatWindow({ character, story, stored, user }: {
               className="relative rounded-3xl border-border bg-chat-glass shadow-lg"
               onSubmit={(message) => {
                 const text = message.text; // Keep the author's original paragraph breaks.
-                if (!text.trim() || busy || versionChanging || sendingLock.current || unconfirmedTurn || readPendingTurn(chatStorage,user.id,conversationId)) return;
-                if (text.length>50000) { window.alert("A mensagem excede 50 mil caracteres. Divida o texto antes de enviar."); return; }
+                if (
+                  !text.trim() ||
+                  busy ||
+                  versionChanging ||
+                  sendingLock.current ||
+                  unconfirmedTurn ||
+                  readPendingTurn(chatStorage, user.id, conversationId)
+                )
+                  return;
+                if (text.length > 50000) {
+                  window.alert(
+                    "A mensagem excede 50 mil caracteres. Divida o texto antes de enviar.",
+                  );
+                  return;
+                }
                 setInput("");
                 sendOnce(text);
               }}
@@ -1212,7 +1796,11 @@ export function ChatWindow({ character, story, stored, user }: {
               <PromptInputSubmit
                 status={status}
                 onStop={stopAndReconcile}
-                disabled={versionChanging || deletingMessages || (!busy && (!input.trim() || Boolean(unconfirmedTurn)))}
+                disabled={
+                  versionChanging ||
+                  deletingMessages ||
+                  (!busy && (!input.trim() || Boolean(unconfirmedTurn)))
+                }
                 className="mr-2 size-10 shrink-0 self-center rounded-full bg-chat-action text-primary-foreground hover:bg-chat-action/90"
               />
             </PromptInput>
@@ -1245,65 +1833,170 @@ export function ChatWindow({ character, story, stored, user }: {
           exporting={exporting}
           onCommand={(id) => sendOnce(commandMarker(id))}
           onShowCharacter={() => setOpenInfo(true)}
-          onShowHistory={() => { setHistoryDialog(true); void loadHistoryPage(0); }}
+          onShowHistory={() => {
+            setHistoryDialog(true);
+            void loadHistoryPage(0);
+          }}
           onShowMemory={() => setStoryMemoryDialog(true)}
-          onExport={(format) => { void exportChat(format); }}
+          onExport={(format) => {
+            void exportChat(format);
+          }}
           canEditCharacter={character.user_id === user.id}
-          onEditCharacter={() => { void navigate({ to: "/characters/$id/edit", params: { id: character.id } }); }}
-          onClearHistory={() => { void clearHistory(); }}
+          onEditCharacter={() => {
+            void navigate({ to: "/characters/$id/edit", params: { id: character.id } });
+          }}
+          onClearHistory={() => {
+            void clearHistory();
+          }}
           visualMode={visualMode}
           onVisualModeChange={setVisualMode}
           visualFrequency={visualFrequency}
           onVisualFrequencyChange={setVisualFrequency}
         />
-        <VisualCaptureDialog open={visualOpen} onOpenChange={setVisualOpen} type={visualType}
-          anchor={visualAnchor} characterName={character.name} characterId={character.id}
-          {...(storyId ? { storyId } : {})} />
-        <CharacterDialog character={character} open={openInfo} onOpenChange={setOpenInfo} showThoughts={showThoughts} onThoughtsChange={changeThoughts} />
+        <VisualCaptureDialog
+          open={visualOpen}
+          onOpenChange={setVisualOpen}
+          type={visualType}
+          anchor={visualAnchor}
+          characterName={character.name}
+          characterId={character.id}
+          {...(storyId ? { storyId } : {})}
+        />
+        <CharacterDialog
+          character={character}
+          open={openInfo}
+          onOpenChange={setOpenInfo}
+          showThoughts={showThoughts}
+          onThoughtsChange={changeThoughts}
+        />
       </div>
     </TooltipProvider>
   );
 }
 
-function CharacterDialog({ character, open, onOpenChange, showThoughts, onThoughtsChange }: { character: Character; open: boolean; onOpenChange: (open: boolean) => void; showThoughts: boolean; onThoughtsChange: (value: boolean) => void }) {
+function CharacterDialog({
+  character,
+  open,
+  onOpenChange,
+  showThoughts,
+  onThoughtsChange,
+}: {
+  character: Character;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  showThoughts: boolean;
+  onThoughtsChange: (value: boolean) => void;
+}) {
   const image = useCharacterImage(character);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="h-[100dvh] w-full max-w-md gap-0 overflow-hidden rounded-none border-0 bg-background p-0 sm:h-[90dvh] sm:rounded-lg sm:border">
         <div className="relative min-h-[48dvh] shrink-0 overflow-hidden bg-secondary sm:min-h-[24rem]">
-          {image ? <img referrerPolicy="no-referrer" src={image} alt={character.name} className="size-full object-cover object-top" /> : <div className="flex size-full items-center justify-center text-8xl">{character.avatar}</div>}
+          {image ? (
+            <img
+              referrerPolicy="no-referrer"
+              src={image}
+              alt={character.name}
+              className="size-full object-cover object-top"
+            />
+          ) : (
+            <div className="flex size-full items-center justify-center text-8xl">
+              {character.avatar}
+            </div>
+          )}
           <div className="absolute inset-0 bg-gradient-to-t from-background via-background/5 to-transparent" />
           <div className="absolute inset-x-0 bottom-0 px-5 pb-5">
-            <DialogTitle className="max-w-[90%] text-3xl font-bold leading-tight sm:text-4xl">{character.name}</DialogTitle>
-            <DialogDescription className="mt-2 line-clamp-3 text-sm leading-relaxed text-foreground/85">{character.description}</DialogDescription>
+            <DialogTitle className="max-w-[90%] text-3xl font-bold leading-tight sm:text-4xl">
+              {character.name}
+            </DialogTitle>
+            <DialogDescription className="mt-2 line-clamp-3 text-sm leading-relaxed text-foreground/85">
+              {character.description}
+            </DialogDescription>
           </div>
         </div>
         <div className="space-y-5 overflow-y-auto px-5 pb-28 pt-2">
           <div className="flex flex-wrap gap-2">
-            {character.gender && <span className="rounded-full bg-secondary px-3 py-1 text-xs">{character.gender}</span>}
-            {character.tags.map((tag) => <span key={tag} className="rounded-full bg-secondary px-3 py-1.5 text-xs">{tag}</span>)}
+            {character.gender && (
+              <span className="rounded-full bg-secondary px-3 py-1 text-xs">
+                {character.gender}
+              </span>
+            )}
+            {character.tags.map((tag) => (
+              <span key={tag} className="rounded-full bg-secondary px-3 py-1.5 text-xs">
+                {tag}
+              </span>
+            ))}
           </div>
           <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-md bg-secondary px-4 py-3">
             <Brain className="size-5 shrink-0 text-primary" />
-            <div className="min-w-0"><p className="truncate text-sm font-medium">Pensamentos do personagem</p><p className="text-xs text-muted-foreground">Mostrar emoções internas</p></div>
-            <Switch checked={showThoughts} onCheckedChange={onThoughtsChange} aria-label="Mostrar pensamentos" />
+            <div className="min-w-0">
+              <p className="truncate text-sm font-medium">Pensamentos do personagem</p>
+              <p className="text-xs text-muted-foreground">Mostrar emoções internas</p>
+            </div>
+            <Switch
+              checked={showThoughts}
+              onCheckedChange={onThoughtsChange}
+              aria-label="Mostrar pensamentos"
+            />
           </div>
-          {character.opening_scene && <div className="border-t border-border pt-4"><h3 className="mb-2 text-base font-semibold">Cena de abertura</h3><p className="whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">{character.opening_scene}</p></div>}
-          {character.description && <div className="border-t border-border pt-4"><h3 className="mb-2 text-base font-semibold">Sobre o personagem</h3><p className="whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">{character.description}</p></div>}
+          {character.opening_scene && (
+            <div className="border-t border-border pt-4">
+              <h3 className="mb-2 text-base font-semibold">Cena de abertura</h3>
+              <p className="whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">
+                {character.opening_scene}
+              </p>
+            </div>
+          )}
+          {character.description && (
+            <div className="border-t border-border pt-4">
+              <h3 className="mb-2 text-base font-semibold">Sobre o personagem</h3>
+              <p className="whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">
+                {character.description}
+              </p>
+            </div>
+          )}
         </div>
         <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-background via-background to-transparent px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-8">
-          <Button type="button" size="lg" className="h-12 w-full rounded-full font-semibold" onClick={() => onOpenChange(false)}>Continuar história</Button>
+          <Button
+            type="button"
+            size="lg"
+            className="h-12 w-full rounded-full font-semibold"
+            onClick={() => onOpenChange(false)}
+          >
+            Continuar história
+          </Button>
         </div>
       </DialogContent>
     </Dialog>
   );
 }
 
-const Bubble=memo(function Bubble({ role, text, showThoughts }: { role: string; text: string; showThoughts: boolean }) {
+const Bubble = memo(function Bubble({
+  role,
+  text,
+  showThoughts,
+}: {
+  role: string;
+  text: string;
+  showThoughts: boolean;
+}) {
   if (role === "user") {
     const command = parseCommand(text);
-    if (command) return <div className="flex justify-center"><span className="rounded-full border border-primary/40 bg-chat-glass px-4 py-1.5 text-xs text-primary">{command.icon} {command.label}</span></div>;
-    return <Message from="user"><MessageContent className="whitespace-pre-wrap break-words rounded-2xl rounded-br-sm bg-primary px-4 py-3 text-primary-foreground">{text}</MessageContent></Message>;
+    if (command)
+      return (
+        <div className="flex justify-center">
+          <span className="rounded-full border border-primary/40 bg-chat-glass px-4 py-1.5 text-xs text-primary">
+            {command.icon} {command.label}
+          </span>
+        </div>
+      );
+    return (
+      <Message from="user">
+        <MessageContent className="whitespace-pre-wrap break-words rounded-2xl rounded-br-sm bg-primary px-4 py-3 text-primary-foreground">
+          {text}
+        </MessageContent>
+      </Message>
+    );
   }
   const segments = parseNarrativeSegments(text);
   return (
@@ -1322,7 +2015,12 @@ const Bubble=memo(function Bubble({ role, text, showThoughts }: { role: string; 
               </div>
             )
           ) : (
-            <MessageResponse key={`${segment.type}-${index}`} className="prose-chat whitespace-pre-wrap break-words text-[17px] leading-[1.55] sm:text-[15px]">{segment.text}</MessageResponse>
+            <MessageResponse
+              key={`${segment.type}-${index}`}
+              className="prose-chat whitespace-pre-wrap break-words text-[17px] leading-[1.55] sm:text-[15px]"
+            >
+              {segment.text}
+            </MessageResponse>
           ),
         )}
       </MessageContent>

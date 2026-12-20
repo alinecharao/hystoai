@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { Character } from "@/lib/characters";
 import {
-  activeRailItem, buildLegacyRailItems, buildStoryRailItems,
+  activeRailItem,
+  buildLegacyRailItems,
+  buildStoryRailItems,
   railNewConversationTarget,
 } from "@/lib/chat-rail";
 
@@ -29,9 +31,27 @@ describe("chat avatar navigation", () => {
 
   it("identifies two stories from the same character as separate destinations", () => {
     const items = buildStoryRailItems(characters, [
-      { id: "story-a", character_id: "chr-a", title: "Um começo", archived_at: null, updated_at: "2026-10-30T10:00:00Z" },
-      { id: "story-b", character_id: "chr-a", title: "Outro caminho", archived_at: null, updated_at: "2026-10-30T11:00:00Z" },
-      { id: "old", character_id: "chr-b", title: "Arquivada", archived_at: "2026-10-30T12:00:00Z", updated_at: "2026-10-30T12:00:00Z" },
+      {
+        id: "story-a",
+        character_id: "chr-a",
+        title: "Um começo",
+        archived_at: null,
+        updated_at: "2026-10-30T10:00:00Z",
+      },
+      {
+        id: "story-b",
+        character_id: "chr-a",
+        title: "Outro caminho",
+        archived_at: null,
+        updated_at: "2026-10-30T11:00:00Z",
+      },
+      {
+        id: "old",
+        character_id: "chr-b",
+        title: "Arquivada",
+        archived_at: "2026-10-30T12:00:00Z",
+        updated_at: "2026-10-30T12:00:00Z",
+      },
     ]);
     expect(items.map((item) => item.id)).toEqual(["story-b", "story-a"]);
     expect(items.map((item) => item.storyTitle)).toEqual(["Outro caminho", "Um começo"]);
@@ -44,8 +64,17 @@ describe("chat avatar navigation", () => {
     expect(railNewConversationTarget("/chat/chr-a", legacy, false)).toEqual({ kind: "dashboard" });
     expect(railNewConversationTarget("/stories/story-a", [], true)).toEqual({ kind: "dashboard" });
     const stories = buildStoryRailItems(characters, [
-      { id: "story-a", character_id: "chr-a", title: "Uma história", archived_at: null, updated_at: "" },
+      {
+        id: "story-a",
+        character_id: "chr-a",
+        title: "Uma história",
+        archived_at: null,
+        updated_at: "",
+      },
     ]);
-    expect(railNewConversationTarget("/stories/story-a", stories, true)).toEqual({ kind: "library", characterId: "chr-a" });
+    expect(railNewConversationTarget("/stories/story-a", stories, true)).toEqual({
+      kind: "library",
+      characterId: "chr-a",
+    });
   });
 });

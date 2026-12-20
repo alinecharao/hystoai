@@ -8,9 +8,9 @@ export const Route = createFileRoute("/_authenticated/chat/$id")({
   head: chatPageHead,
   loader: async ({ context, params }) => {
     if (import.meta.env["VITE_HYSTO_MULTI_STORIES"] === "true")
-      throw redirect({ to: "/library/$characterId", params: {characterId:params.id} });
+      throw redirect({ to: "/library/$characterId", params: { characterId: params.id } });
     await Promise.all([
-      context.queryClient.ensureQueryData(characterQuery(params.id,context.user.id)),
+      context.queryClient.ensureQueryData(characterQuery(params.id, context.user.id)),
       context.queryClient.fetchQuery(messagesQuery(params.id, context.user.id)),
     ]);
   },
@@ -20,7 +20,7 @@ export const Route = createFileRoute("/_authenticated/chat/$id")({
 function ChatPage() {
   const { id } = Route.useParams();
   const { user } = Route.useRouteContext();
-  const { data: character } = useSuspenseQuery(characterQuery(id,user.id));
+  const { data: character } = useSuspenseQuery(characterQuery(id, user.id));
   const { data: stored } = useSuspenseQuery(messagesQuery(id, user.id));
   return <ChatWindow key={user.id + ":" + id} character={character} stored={stored} user={user} />;
 }

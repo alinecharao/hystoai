@@ -35,12 +35,12 @@ export function buildThoughtPlacementPolicy(enabled: boolean): string {
     "EXEMPLOS DE POSIÇÃO (APENAS FORMATO, NÃO FATOS DA HISTÓRIA):",
     "Exemplo A — reação após uma fala: *Ele ouve a pergunta e hesita.*",
     "[pensamento]Não esperava que ela perguntasse isso agora.[/pensamento]",
-    "\"Preciso pensar um instante.\"",
-    "Exemplo B — percepção no meio da cena: \"Pode entrar.\"",
+    '"Preciso pensar um instante."',
+    'Exemplo B — percepção no meio da cena: "Pode entrar."',
     "*Ele repara que a porta está entreaberta.*",
     "[pensamento]Achei que tivesse fechado.[/pensamento]",
     "*Ele se aproxima da porta.*",
-    "Exemplo C — sem pensamento necessário: *Ele afasta a cadeira.* \"Sente-se, por favor.\"",
+    'Exemplo C — sem pensamento necessário: *Ele afasta a cadeira.* "Sente-se, por favor."',
     "Não reproduza os acontecimentos desses exemplos na história. Preserve sempre a ordem real dos eventos e a autonomia da protagonista.",
   ].join("\n");
 }

@@ -10,27 +10,34 @@ export const Route = createFileRoute("/_authenticated/characters/$id/edit")({
       { title: "Editar personagem — Hysto" },
       { name: "description", content: "Ajuste a personalidade e as instruções do personagem." },
       { property: "og:title", content: "Editar personagem — Hysto" },
-      { property: "og:description", content: "Ajuste a personalidade e as instruções do personagem." },
+      {
+        property: "og:description",
+        content: "Ajuste a personalidade e as instruções do personagem.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
   }),
-  loader: ({ context, params }) => context.queryClient.ensureQueryData(characterQuery(params.id,context.user.id)),
+  loader: ({ context, params }) =>
+    context.queryClient.ensureQueryData(characterQuery(params.id, context.user.id)),
   component: EditCharacter,
 });
 
 function EditCharacter() {
   const { id } = Route.useParams();
   const { user } = Route.useRouteContext();
-  const { data } = useSuspenseQuery(characterQuery(id,user.id));
+  const { data } = useSuspenseQuery(characterQuery(id, user.id));
   const navigate = useNavigate();
   const qc = useQueryClient();
 
-  if(data.user_id!==user.id)return <p className="p-6">Este personagem não pode ser editado nesta conta.</p>;
+  if (data.user_id !== user.id)
+    return <p className="p-6">Este personagem não pode ser editado nesta conta.</p>;
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto max-w-xl px-5 py-10">
-        <Link to="/dashboard" className="text-sm text-muted-foreground hover:text-foreground">← Voltar</Link>
+        <Link to="/dashboard" className="text-sm text-muted-foreground hover:text-foreground">
+          ← Voltar
+        </Link>
         <h1 className="mb-8 mt-3 font-display text-4xl">Editar {data.name}</h1>
         <CharacterForm
           initial={data}
@@ -38,14 +45,24 @@ function EditCharacter() {
           userId={user.id}
 
           onSubmit={async (v) => {
-            const { error } = await supabase.from("characters").update(v).eq("id", id).eq("user_id",user.id).select("id").single();
+            const { error } = await supabase
+              .from("characters")
+              .update(v)
+              .eq("id", id)
+              .eq("user_id", user.id)
+              .select("id")
+              .single();
             if (error) throw error;
             await qc.invalidateQueries({ queryKey: ["characters"] });
             await qc.invalidateQueries({ queryKey: ["character", id] });
             navigate({ to: "/chat/$id", params: { id } });
           }}
           onDelete={async () => {
-            const { error } = await supabase.from("characters").delete().eq("id", id).eq("user_id",user.id);
+            const { error } = await supabase
+              .from("characters")
+              .delete()
+              .eq("id", id)
+              .eq("user_id", user.id);
             if (error) return alert(error.message);
             await qc.invalidateQueries({ queryKey: ["characters"] });
             navigate({ to: "/dashboard" });

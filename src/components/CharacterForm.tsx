@@ -3,13 +3,48 @@ import { useEffect, useRef, useState } from "react";
 import { isPortraitFile, saveWithPortrait } from "@/lib/portrait-save";
 import type { Character } from "@/lib/characters";
 
-const EMOJIS = ["🙂", "😎", "🤖", "👻", "🦊", "🐉", "🧛", "🧚", "👑", "🎭", "🌸", "⚔️", "🔮", "🐱", "🚀", "💀"];
+const EMOJIS = [
+  "🙂",
+  "😎",
+  "🤖",
+  "👻",
+  "🦊",
+  "🐉",
+  "🧛",
+  "🧚",
+  "👑",
+  "🎭",
+  "🌸",
+  "⚔️",
+  "🔮",
+  "🐱",
+  "🚀",
+  "💀",
+];
 const GENDERS = ["Feminino", "Masculino", "Não binário", "Outro"];
-const TAG_SUGGESTIONS = ["Romance", "Fantasia", "Mistério", "Ficção científica", "Drama", "Aventura", "Terror", "Comédia", "Histórico", "Slice of life"];
+const TAG_SUGGESTIONS = [
+  "Romance",
+  "Fantasia",
+  "Mistério",
+  "Ficção científica",
+  "Drama",
+  "Aventura",
+  "Terror",
+  "Comédia",
+  "Histórico",
+  "Slice of life",
+];
 
 export type CharacterInput = Pick<
   Character,
-  "name" | "avatar" | "image_url" | "gender" | "tags" | "description" | "opening_scene" | "background"
+  | "name"
+  | "avatar"
+  | "image_url"
+  | "gender"
+  | "tags"
+  | "description"
+  | "opening_scene"
+  | "background"
 >;
 
 export function CharacterForm({
@@ -35,18 +70,22 @@ export function CharacterForm({
     opening_scene: initial?.opening_scene ?? "",
     background: initial?.background ?? "",
   });
-  const image=usePrivatePortrait(v.image_url,"character-photos");
+  const image = usePrivatePortrait(v.image_url, "character-photos");
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
-  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
+  useEffect(
+    () => () => {
+      if (preview) URL.revokeObjectURL(preview);
+    },
+    [preview],
+  );
   const [tagDraft, setTagDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const set =
-    (k: keyof CharacterInput) =>
-    (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+    (k: keyof CharacterInput) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
       setV((prev) => ({ ...prev, [k]: e.target.value }));
 
   const field =
@@ -99,8 +138,13 @@ export function CharacterForm({
         <label className="block text-sm font-medium">Foto</label>
         <div className="flex items-start gap-4">
           <div className="flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-border bg-secondary text-4xl">
-            {(preview || image) ? (
-              <img referrerPolicy="no-referrer" src={preview || image} alt="Foto do personagem" className="size-full object-cover" />
+            {preview || image ? (
+              <img
+                referrerPolicy="no-referrer"
+                src={preview || image}
+                alt="Foto do personagem"
+                className="size-full object-cover"
+              />
             ) : (
               v.avatar
             )}
@@ -119,7 +163,10 @@ export function CharacterForm({
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => { clearSelection(); setV((prev) => ({ ...prev, image_url: "" })); }}
+                  onClick={() => {
+                    clearSelection();
+                    setV((prev) => ({ ...prev, image_url: "" }));
+                  }}
                   className="rounded-full border border-border px-4 py-1.5 text-xs text-destructive hover:border-destructive"
                 >
                   Remover foto
@@ -142,12 +189,18 @@ export function CharacterForm({
               className={field}
               value={v.image_url}
               disabled={busy}
-              onChange={(e) => { clearSelection(); set("image_url")(e); }}
+              onChange={(e) => {
+                clearSelection();
+                set("image_url")(e);
+              }}
               placeholder="ou cole o link de uma imagem (https://...)"
             />
           </div>
         </div>
-        <p className="text-xs text-muted-foreground">Links externos podem revelar sua conexão ao serviço da imagem. O arquivo é enviado de forma privada somente ao salvar.</p>
+        <p className="text-xs text-muted-foreground">
+          Links externos podem revelar sua conexão ao serviço da imagem. O arquivo é enviado de
+          forma privada somente ao salvar.
+        </p>
         <div>
           <p className="mb-2 text-xs text-muted-foreground">Sem foto? Escolha um emoji.</p>
           <div className="flex flex-wrap gap-2">
@@ -166,7 +219,12 @@ export function CharacterForm({
       </section>
 
       <Field label="Nome">
-        <input className={field} value={v.name} onChange={set("name")} placeholder="Ex: Luna Corvo" />
+        <input
+          className={field}
+          value={v.name}
+          onChange={set("name")}
+          placeholder="Ex: Luna Corvo"
+        />
       </Field>
 
       <Field label="Gênero">
@@ -198,7 +256,9 @@ export function CharacterForm({
                 <button
                   type="button"
                   key={t}
-                  onClick={() => setV((prev) => ({ ...prev, tags: prev.tags.filter((x) => x !== t) }))}
+                  onClick={() =>
+                    setV((prev) => ({ ...prev, tags: prev.tags.filter((x) => x !== t) }))
+                  }
                   className="rounded-full bg-secondary px-3 py-1 text-xs"
                   title="Remover"
                 >
@@ -234,7 +294,10 @@ export function CharacterForm({
         </div>
       </Field>
 
-      <Field label="Descrição" hint="Apresentação do personagem, história ou ambos. Aparece no cartão e no topo do chat.">
+      <Field
+        label="Descrição"
+        hint="Apresentação do personagem, história ou ambos. Aparece no cartão e no topo do chat."
+      >
         <textarea rows={3} className={field} value={v.description} onChange={set("description")} />
       </Field>
 
@@ -242,7 +305,12 @@ export function CharacterForm({
         label="Cena de abertura"
         hint="Prepara o cenário da primeira mensagem: o que está acontecendo, o que o personagem diz e como ele age."
       >
-        <textarea rows={5} className={field} value={v.opening_scene} onChange={set("opening_scene")} />
+        <textarea
+          rows={5}
+          className={field}
+          value={v.opening_scene}
+          onChange={set("opening_scene")}
+        />
       </Field>
 
       <Field
@@ -277,7 +345,15 @@ export function CharacterForm({
   );
 }
 
-function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+function Field({
+  label,
+  hint,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  children: React.ReactNode;
+}) {
   return (
     <div>
       <label className="mb-1 block text-sm font-medium">{label}</label>

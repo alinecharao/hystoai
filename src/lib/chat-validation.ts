@@ -14,7 +14,10 @@ export function isOptionalUuid(value: unknown): value is string | null | undefin
 }
 
 /** Omit inactive operations from outbound requests (for cached/older servers). */
-export function activeChatTurnIds(regenerateMessageId: string | null, retryMessageId: string | null) {
+export function activeChatTurnIds(
+  regenerateMessageId: string | null,
+  retryMessageId: string | null,
+) {
   return {
     ...(regenerateMessageId ? { regenerateMessageId } : {}),
     ...(retryMessageId ? { retryMessageId } : {}),

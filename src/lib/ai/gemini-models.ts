@@ -14,7 +14,9 @@ const GEMINI_MODEL_ID = /^gemini-[a-z0-9][a-z0-9.-]{1,80}$/i;
 
 export function getGeminiModelCandidates(preferred?: string, additional?: string): string[] {
   const models = [preferred ?? "", ...(additional?.split(",") ?? []), ...DEFAULT_GEMINI_MODELS];
-  return [...new Set(models.map((model) => model.trim()).filter((model) => GEMINI_MODEL_ID.test(model)))].slice(0, 8);
+  return [
+    ...new Set(models.map((model) => model.trim()).filter((model) => GEMINI_MODEL_ID.test(model))),
+  ].slice(0, 8);
 }
 
 /**
@@ -25,5 +27,7 @@ export function getGeminiModelCandidates(preferred?: string, additional?: string
 export function isGeminiModelUnavailableError(status: number, errorBody: string): boolean {
   if (status !== 400) return false;
   const body = errorBody.slice(0, 2000);
-  return /(?:\bmodel\b|\bmodels\/)[\s\S]{0,180}(?:not found|not available|not supported|does not exist|unknown model|unsupported model|deprecated)|(?:not found|not available|not supported|does not exist)[\s\S]{0,180}\bmodel\b/i.test(body);
+  return /(?:\bmodel\b|\bmodels\/)[\s\S]{0,180}(?:not found|not available|not supported|does not exist|unknown model|unsupported model|deprecated)|(?:not found|not available|not supported|does not exist)[\s\S]{0,180}\bmodel\b/i.test(
+    body,
+  );
 }

@@ -22,7 +22,8 @@ export function selectSafeStoryMemory(
   checkpointHasAlternative: boolean,
   turnsAfterCheckpoint: number | null,
 ): StoryMemorySnapshot | null {
-  if (!memory?.last_processed_message_id || !checkpointExists || checkpointHasAlternative) return null;
+  if (!memory?.last_processed_message_id || !checkpointExists || checkpointHasAlternative)
+    return null;
   // Long-running stories must not forget durable facts merely because the
   // checkpoint is beyond the last 80/32 messages. An old *scene* is never current.
   return {
@@ -38,16 +39,21 @@ export function buildStoryMemoryHistory(
   latestAssistantTurn: NarrativeTurn,
   limit = 24,
 ): NarrativeTurn[] {
-  const previous = history.filter((turn) =>
-    turn.id !== latestUserTurn.id && turn.id !== latestAssistantTurn.id,
+  const previous = history.filter(
+    (turn) => turn.id !== latestUserTurn.id && turn.id !== latestAssistantTurn.id,
   );
   return [...previous, latestUserTurn, latestAssistantTurn].slice(-limit);
 }
 
-export function readStoryMemoryJson(value: string): Pick<StoryMemorySnapshot, "summary" | "scene" | "known_facts"> | null {
+export function readStoryMemoryJson(
+  value: string,
+): Pick<StoryMemorySnapshot, "summary" | "scene" | "known_facts"> | null {
   let parsed: unknown;
   try {
-    const raw = value.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+    const raw = value
+      .trim()
+      .replace(/^```(?:json)?\s*/i, "")
+      .replace(/\s*```$/, "");
     parsed = JSON.parse(raw);
   } catch {
     return null;

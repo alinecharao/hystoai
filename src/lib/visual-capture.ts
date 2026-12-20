@@ -11,13 +11,11 @@ export type VisualAspectRatio = "1:1" | "16:9" | "9:16";
 export type VisualAnchor = { id: string; text: string; role: "assistant" | "user" };
 
 export function buildVisualPrompt(characterName: string, scene: string, type: VisualType): string {
-  const compact = visibleNarrativeText(scene)
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 1300);
-  const lead = type === "image"
-    ? "Ilustração cinematográfica de um único instante da cena fictícia."
-    : "Clipe cinematográfico breve da cena fictícia, com movimento natural e continuidade visual.";
+  const compact = visibleNarrativeText(scene).replace(/\s+/g, " ").trim().slice(0, 1300);
+  const lead =
+    type === "image"
+      ? "Ilustração cinematográfica de um único instante da cena fictícia."
+      : "Clipe cinematográfico breve da cena fictícia, com movimento natural e continuidade visual.";
   return [
     lead,
     "Preserve a identidade visual dos personagens conforme o contexto confirmado; não invente detalhes físicos desconhecidos.",
@@ -48,7 +46,10 @@ export function isVisualMoment(text: string): boolean {
 
 /** Spacing is per assistant turn, never a new IA call. */
 export function shouldSuggestVisual(
-  text: string, assistantTurnIndex: number, mode: VisualSuggestionMode, frequency: VisualFrequency,
+  text: string,
+  assistantTurnIndex: number,
+  mode: VisualSuggestionMode,
+  frequency: VisualFrequency,
 ): boolean {
   if (mode === "off" || assistantTurnIndex < 1) return false;
   const interval = frequency === "rare" ? 12 : frequency === "frequent" ? 4 : 8;
@@ -60,14 +61,20 @@ export function visualStorageKey(userId: string, chatId: string): string {
 }
 
 export function readVisualPrefs(text: string | null): {
-  mode: VisualSuggestionMode; frequency: VisualFrequency;
+  mode: VisualSuggestionMode;
+  frequency: VisualFrequency;
 } {
   try {
-    const candidate = text ? JSON.parse(text) as Record<string, unknown> : {};
+    const candidate = text ? (JSON.parse(text) as Record<string, unknown>) : {};
     return {
-      mode: candidate["mode"] === "off" || candidate["mode"] === "image-video" ? candidate["mode"] : "image",
-      frequency: candidate["frequency"] === "rare" || candidate["frequency"] === "frequent"
-        ? candidate["frequency"] : "normal",
+      mode:
+        candidate["mode"] === "off" || candidate["mode"] === "image-video"
+          ? candidate["mode"]
+          : "image",
+      frequency:
+        candidate["frequency"] === "rare" || candidate["frequency"] === "frequent"
+          ? candidate["frequency"]
+          : "normal",
     };
   } catch {
     return { mode: "image", frequency: "normal" };

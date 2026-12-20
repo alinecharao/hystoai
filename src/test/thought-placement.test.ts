@@ -24,7 +24,8 @@ describe("Contextual placement of fictional character thoughts", () => {
   });
 
   it("renders a thought between the action that triggers it and the next line of dialogue", () => {
-    const narrative = '*Ele hesita.*\n\n[pensamento]Ela percebeu algo?[/pensamento]\n\n"Está tudo bem."';
+    const narrative =
+      '*Ele hesita.*\n\n[pensamento]Ela percebeu algo?[/pensamento]\n\n"Está tudo bem."';
     expect(parseNarrativeSegments(narrative)).toEqual([
       { type: "body", text: "*Ele hesita.*" },
       { type: "thought", text: "Ela percebeu algo?" },
@@ -33,7 +34,8 @@ describe("Contextual placement of fictional character thoughts", () => {
   });
 
   it("keeps separate thought blocks at their original positions, including after a dialogue", () => {
-    const narrative = '*Ele olha para a janela.*\n[pensamento]Vai chover.[/pensamento]\n"Vamos sair."\n[pensamento]Talvez seja tarde.[/pensamento]';
+    const narrative =
+      '*Ele olha para a janela.*\n[pensamento]Vai chover.[/pensamento]\n"Vamos sair."\n[pensamento]Talvez seja tarde.[/pensamento]';
     expect(parseNarrativeSegments(narrative)).toEqual([
       { type: "body", text: "*Ele olha para a janela.*" },
       { type: "thought", text: "Vai chover." },
@@ -43,10 +45,13 @@ describe("Contextual placement of fictional character thoughts", () => {
   });
 
   it("does not move a legitimately opening thought or invent one", () => {
-    expect(parseNarrativeSegments('[pensamento]Preciso agir.[/pensamento]\n*Ele se levanta.*')[0]).toEqual({
-      type: "thought", text: "Preciso agir.",
+    expect(
+      parseNarrativeSegments("[pensamento]Preciso agir.[/pensamento]\n*Ele se levanta.*")[0],
+    ).toEqual({
+      type: "thought",
+      text: "Preciso agir.",
     });
-    expect(parseNarrativeSegments('*Ele espera em silêncio.*')).toEqual([
+    expect(parseNarrativeSegments("*Ele espera em silêncio.*")).toEqual([
       { type: "body", text: "*Ele espera em silêncio.*" },
     ]);
   });

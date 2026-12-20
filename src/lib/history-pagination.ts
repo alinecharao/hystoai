@@ -4,8 +4,11 @@
 export const STORY_HISTORY_PAGE_SIZE = 30;
 
 export function historyPageRange(page: number): { from: number; to: number } {
-  if (!Number.isSafeInteger(page) || page < 0 ||
-      page > Math.floor((Number.MAX_SAFE_INTEGER - STORY_HISTORY_PAGE_SIZE) / STORY_HISTORY_PAGE_SIZE)) {
+  if (
+    !Number.isSafeInteger(page) ||
+    page < 0 ||
+    page > Math.floor((Number.MAX_SAFE_INTEGER - STORY_HISTORY_PAGE_SIZE) / STORY_HISTORY_PAGE_SIZE)
+  ) {
     throw new Error("Página do histórico inválida.");
   }
   const from = page * STORY_HISTORY_PAGE_SIZE;

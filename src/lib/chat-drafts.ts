@@ -23,7 +23,12 @@ export function readDraft(storage: DraftStorage, userId: string, characterId: st
   }
 }
 
-export function saveDraft(storage: DraftStorage, userId: string, characterId: string, text: string): void {
+export function saveDraft(
+  storage: DraftStorage,
+  userId: string,
+  characterId: string,
+  text: string,
+): void {
   try {
     const key = draftKey(userId, characterId);
     if (!text) storage.removeItem(key);

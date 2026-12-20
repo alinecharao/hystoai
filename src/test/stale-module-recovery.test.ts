@@ -3,9 +3,13 @@ import { canAttemptModuleReload, isStaleModuleImportFailure } from "@/lib/stale-
 
 describe("Lovable preview route module recovery", () => {
   it("recognizes the dynamic-import error shown by the Preview", () => {
-    expect(isStaleModuleImportFailure(new TypeError(
-      "Failed to fetch dynamically imported module: https://preview/src/routes/_authenticated/chat.$id.tsx?tsr-split=component",
-    ))).toBe(true);
+    expect(
+      isStaleModuleImportFailure(
+        new TypeError(
+          "Failed to fetch dynamically imported module: https://preview/src/routes/_authenticated/chat.$id.tsx?tsr-split=component",
+        ),
+      ),
+    ).toBe(true);
     expect(isStaleModuleImportFailure("Importing a module script failed.")).toBe(true);
   });
 

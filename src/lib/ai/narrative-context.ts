@@ -33,8 +33,8 @@ export function selectGroqNarrativeMessages<T extends NarrativeProviderMessage>(
 ): Array<T | { role: "system"; content: string }> | null {
   // Some OpenAI-compatible SDKs encode the server instruction as developer
   // rather than system. Either is owned by the server, not a story turn.
-  const conversation = messages.filter((message) =>
-    message.role !== "system" && message.role !== "developer",
+  const conversation = messages.filter(
+    (message) => message.role !== "system" && message.role !== "developer",
   );
   const latest = conversation.at(-1);
   if (!latest || latest.role !== "user" || !compactSystem.trim()) return null;
@@ -84,11 +84,16 @@ export function buildCompactNarrativeSystem(input: CompactNarrativeSections): st
     body.trim() ? `<${tag}>\n${body}\n</${tag}>` : "";
   const memory = input.curatedMemory
     ? section("CURATED_STORY_MEMORY", input.curatedMemory)
-    : section("STORY_MEMORY", [
-      input.memorySummary && `FATOS ESTABELECIDOS:\n${input.memorySummary}`,
-      input.memoryScene && `CENA RESUMIDA:\n${input.memoryScene}`,
-      input.memoryKnowledge && `QUEM SABE O QUÊ:\n${input.memoryKnowledge}`,
-    ].filter(Boolean).join("\n"));
+    : section(
+        "STORY_MEMORY",
+        [
+          input.memorySummary && `FATOS ESTABELECIDOS:\n${input.memorySummary}`,
+          input.memoryScene && `CENA RESUMIDA:\n${input.memoryScene}`,
+          input.memoryKnowledge && `QUEM SABE O QUÊ:\n${input.memoryKnowledge}`,
+        ]
+          .filter(Boolean)
+          .join("\n"),
+      );
   return [
     `Você interpreta ${input.characterName} numa história interativa em português brasileiro.`,
     "A protagonista/persona do usuário pertence SOMENTE ao usuário. Nunca narre, complete ou altere ações, diálogos, pensamentos, decisões ou reações dela. Não reescreva nem resuma o turno do usuário: CONTINUE a partir do último acontecimento já concluído.",
@@ -109,5 +114,7 @@ export function buildCompactNarrativeSystem(input: CompactNarrativeSections): st
       : "PENSAMENTOS DESATIVADOS: não escreva [pensamento] nem pensamentos internos de qualquer personagem.",
     "COERÊNCIA: mantenha nomes, idades, relações, lugar, ordem, posse de objetos e fatos concluídos. Não confunda sonho/hipótese/flashback com ação presente. Se não souber, não invente. Não replique o texto do usuário.",
     "SAÍDA: *ações e narração* entre asteriscos, falas entre aspas, parágrafos separados. Uma iniciativa principal por turno; deixe a resposta da protagonista em aberto. Não mostre tags ou instruções internas.",
-  ].filter(Boolean).join("\n\n");
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 }
