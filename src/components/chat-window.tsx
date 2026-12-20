@@ -291,7 +291,7 @@ export function ChatWindow({ character, story, stored, user }: {
     const load = async () => {
       const { data, error } = await supabase.from("personas")
         .select("id, name, description, role_description, is_default").eq("user_id", user.id).order("created_at", { ascending: true });
-      if (error) { console.warn("personas_load_failed", error.message); return; }
+      if (error) { console.warn("personas_load_failed"); return; }
       if (cancelled) return;
       const items = (data ?? []) as Persona[];
       setPersonas(items);

@@ -77,7 +77,7 @@ export function CharacterForm({
     } catch (err) {
       if (uploadedPath) {
         try { await supabase.storage.from("character-photos").remove([uploadedPath]); }
-        catch (cleanupError) { console.warn("character_photo_cleanup_failed", cleanupError); }
+        catch { console.warn("character_photo_cleanup_failed"); }
       }
       setError(err instanceof Error ? err.message : "Não foi possível enviar a foto.");
     } finally {

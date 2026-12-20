@@ -1,6 +1,6 @@
 import { portraitReference, usePrivatePortrait } from "@/lib/private-portraits";
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Plus, Pencil, Trash2, UserRound } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -44,14 +44,15 @@ function PersonasPage() {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
 
-  const reload = async () => {
+  const reload = useCallback(async () => {
     const { data, error: loadError } = await supabase.from("personas")
       .select("*").eq("user_id", user.id).order("created_at");
     setError(loadError?.message ?? "");
     if (!loadError) setItems((data ?? []) as Persona[]);
     setLoading(false);
-  };
-  useEffect(() => { void reload(); }, [user.id]);
+  }, [user.id]);
+  useEffect(() => { void reload(); }, [reload]);
+  useEffect(() => () => { if (photoPreview) URL.revokeObjectURL(photoPreview); }, [photoPreview]);
   const edit = (persona?: Persona) => {
     setFormError("");
     setEditing(persona?.id ?? null);
@@ -121,6 +122,8 @@ function PersonasPage() {
       if (saveError) throw saveError;
       saved = true;
       setOpen(false);
+      setPhotoFile(null);
+      setPhotoPreview(null);
       await reload();
     } catch (error) {
       const message = error instanceof Error ? error.message : "Falha de conexão ao salvar a persona.";
@@ -137,7 +140,7 @@ function PersonasPage() {
       }
       if (!saved && uploadedPath) {
         try { await supabase.storage.from("persona-photos").remove([uploadedPath]); }
-        catch (cleanupError) { console.warn("persona_photo_cleanup_failed", cleanupError); }
+        catch { console.warn("persona_photo_cleanup_failed"); }
       }
       setFormError("Não foi possível salvar a persona. " + message + restoreError);
     } finally {
@@ -175,7 +178,10 @@ function PersonasPage() {
           </div>
         )}
       </main>
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={open} onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) { setPhotoFile(null); setPhotoPreview(null); }
+      }}>
         <DialogContent className="max-h-[85dvh] overflow-y-auto">
           <DialogTitle>{editing ? "Editar persona" : "Nova persona"}</DialogTitle>
           <DialogDescription>Essas informações ajudam a IA a reconhecer sua protagonista, sem controlar suas ações.</DialogDescription>
