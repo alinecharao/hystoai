@@ -198,6 +198,31 @@ export type Database = {
           },
         ];
       };
+      chat_preferences: {
+        Row: {
+          user_id: string;
+          conversation_id: string;
+          character_id: string;
+          story_id: string | null;
+          preferences: Json;
+        };
+        Insert: {
+          user_id: string;
+          conversation_id: string;
+          character_id: string;
+          story_id?: string | null;
+          preferences: Json;
+        };
+        Update: {
+          user_id?: string;
+          conversation_id?: string;
+          character_id?: string;
+          story_id?: string | null;
+          preferences?: Json;
+        };
+        ComputedFields: never;
+        Relationships: [];
+      };
       messages: {
         Row: {
           character_id: string;

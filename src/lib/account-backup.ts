@@ -1,6 +1,7 @@
 import type { Json } from "@/integrations/supabase/types";
 import { isUuid } from "@/lib/chat-validation";
 import { chatStorage, personaKey, providerKey, thoughtsKey } from "@/lib/chat-local-storage";
+import { chatProviderKey } from "@/lib/chat-preferences";
 import { draftKey } from "@/lib/chat-drafts";
 import { characterKnowledgeStorageKey } from "@/lib/character-knowledge";
 import { supportingCastStorageKey } from "@/lib/supporting-cast";
@@ -12,6 +13,7 @@ const record = (v: unknown): Record<string, unknown> =>
 const keys = {
   draft: draftKey,
   persona: personaKey,
+  provider: chatProviderKey,
   thoughts: thoughtsKey,
   knowledge: characterKnowledgeStorageKey,
   supporting: supportingCastStorageKey,

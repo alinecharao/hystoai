@@ -13,6 +13,8 @@ import { DefaultChatTransport, type UIMessage } from "ai";
 import {
   Brain,
   BookMarked,
+  Play,
+  Search,
   MessageCircleMore,
   Send,
   UserRound,
@@ -44,22 +46,9 @@ import { StoryMemoryDialog } from "@/components/story-memory-dialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { ConversationMenu, type ConversationMenuTab } from "@/components/conversation-menu";
-import {
-  DEFAULT_SUPPORTING_CAST_MODE,
-  parseSupportingCastMode,
-  supportingCastStorageKey,
-  type SupportingCastMode,
-} from "@/lib/supporting-cast";
+import { parseSupportingCastMode } from "@/lib/supporting-cast";
 import { VisualCaptureDialog, VisualMomentCard } from "@/components/visual-capture-dialog";
-import {
-  readVisualPrefs,
-  shouldSuggestVisual,
-  visualStorageKey,
-  type VisualAnchor,
-  type VisualType,
-  type VisualSuggestionMode,
-  type VisualFrequency,
-} from "@/lib/visual-capture";
+import { shouldSuggestVisual, type VisualAnchor, type VisualType } from "@/lib/visual-capture";
 import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -68,9 +57,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { activeChatTurnIds } from "@/lib/chat-validation";
 import {
   chatStorage,
-  providerKey,
-  personaKey,
-  thoughtsKey,
   readPendingTurn,
   savePendingTurn,
   clearPendingTurn,
@@ -82,13 +68,7 @@ import { historyPageRange, historyPageRows } from "@/lib/history-pagination";
 import { readStoryExport, saveStoryExportFile } from "@/lib/story-export";
 import { latestPendingUserTurn, toPersistedChatMessages } from "@/lib/chat-reconciliation";
 import type { MemoryMessageSelection } from "@/components/curated-memory-panel";
-import {
-  CHARACTER_KNOWLEDGE_LABELS,
-  DEFAULT_CHARACTER_KNOWLEDGE_MODE,
-  characterKnowledgeStorageKey,
-  parseCharacterKnowledgeMode,
-  type CharacterKnowledgeMode,
-} from "@/lib/character-knowledge";
+import { CHARACTER_KNOWLEDGE_LABELS, parseCharacterKnowledgeMode } from "@/lib/character-knowledge";
 import {
   messagesQuery,
   parseCommand,
@@ -103,7 +83,10 @@ import { visibleNarrativeText } from "@/lib/narrative-segments";
 import { resolveLegacyStory, scopeConversation } from "@/lib/legacy-story";
 import type { User } from "@supabase/supabase-js";
 
-type AiProvider = "auto" | "gemini" | "groq" | "openrouter" | "kimi" | "openai";
+import { useChatPreferences, type AiProvider } from "@/lib/chat-preferences";
+import { usePrivatePortrait } from "@/lib/private-portraits";
+import { historyMatches, insertThought } from "@/lib/chat-editor";
+import { updateScenePresence, presenceAfterTurn, sceneThoughtSegments } from "@/lib/scene-presence";
 
 const AI_PROVIDER_LABELS: Record<AiProvider, string> = {
   auto: "Automático",
@@ -148,6 +131,7 @@ type Persona = {
   description: string;
   role_description?: string;
   is_default?: boolean;
+  photo_url?: string;
 };
 
 export function ChatWindow({
@@ -291,7 +275,38 @@ export function ChatWindow({
   const [draftLoaded, setDraftLoaded] = useState(false);
   const sendingLock = useRef(false);
   const [visibleCount, setVisibleCount] = useState(15);
-  const [showThoughts, setShowThoughts] = useState(true);
+  const {
+    value: preferences,
+    update: updatePreferences,
+    ready: preferencesReady,
+    syncState,
+  } = useChatPreferences(user.id, character.id, story);
+  const showThoughts = preferences.thoughts;
+  const aiProvider = preferences.provider;
+  const knowledgeMode = preferences.knowledge;
+  const supportingCastMode = preferences.supporting;
+  const visualMode = preferences.visualMode;
+  const visualFrequency = preferences.visualFrequency;
+  const changeThoughts = (value: boolean) => updatePreferences({ thoughts: value });
+  const changeAiProvider = (value: AiProvider) => updatePreferences({ provider: value });
+  const changeKnowledgeMode = (value: string) =>
+    updatePreferences({ knowledge: parseCharacterKnowledgeMode(value) });
+  const changeSupportingCast = (value: unknown) =>
+    updatePreferences({ supporting: parseSupportingCastMode(value) });
+  const composerRef = useRef<HTMLTextAreaElement>(null);
+  const formatThought = () => {
+    const el = composerRef.current;
+    const result = insertThought(
+      input,
+      el?.selectionStart ?? input.length,
+      el?.selectionEnd ?? input.length,
+    );
+    setInput(result.text);
+    requestAnimationFrame(() => {
+      el?.focus();
+      el?.setSelectionRange(result.start, result.end);
+    });
+  };
   const [openInfo, setOpenInfo] = useState(false);
   const [conversationMenuOpen, setConversationMenuOpen] = useState(false);
   const [conversationMenuTab, setConversationMenuTab] = useState<ConversationMenuTab>("guide");
@@ -305,39 +320,15 @@ export function ChatWindow({
   const [visualType, setVisualType] = useState<VisualType>("image");
   const [visualAnchor, setVisualAnchor] = useState<VisualAnchor | null>(null);
   const [visualOpen, setVisualOpen] = useState(false);
-  const [visualMode, setVisualMode] = useState<VisualSuggestionMode>("image");
-  const [visualFrequency, setVisualFrequency] = useState<VisualFrequency>("normal");
-  const [visualReady, setVisualReady] = useState(false);
-  useEffect(() => {
-    const { mode, frequency } = readVisualPrefs(
-      chatStorage.getItem(visualStorageKey(user.id, conversationId)),
-    );
-    setVisualMode(mode);
-    setVisualFrequency(frequency);
-    setVisualReady(true);
-  }, [user.id, conversationId]);
-  useEffect(() => {
-    if (!visualReady) return;
-    chatStorage.setItem(
-      visualStorageKey(user.id, conversationId),
-      JSON.stringify({ mode: visualMode, frequency: visualFrequency }),
-    );
-  }, [user.id, conversationId, visualMode, visualFrequency, visualReady]);
-
   const openVisual = (type: VisualType, anchor: VisualAnchor | null) => {
     setVisualType(type);
     setVisualAnchor(anchor);
     setVisualOpen(true);
   };
-  useEffect(() => {
-    setShowThoughts(chatStorage.getItem(thoughtsKey(user.id, conversationId)) !== "false");
-  }, [user.id, conversationId]);
-  const changeThoughts = (value: boolean) => {
-    setShowThoughts(value);
-    chatStorage.setItem(thoughtsKey(user.id, conversationId), String(value));
-  };
   const [memorySelectedMessage, setMemorySelectedMessage] = useState<MemoryMessageSelection>(null);
   const [historyPage, setHistoryPage] = useState(0);
+  const [historySearchInput, setHistorySearchInput] = useState("");
+  const [historySearch, setHistorySearch] = useState("");
   const [historyRows, setHistoryRows] = useState<{ id: string; role: string; content: string }[]>(
     [],
   );
@@ -346,28 +337,32 @@ export function ChatWindow({
   const [historyError, setHistoryError] = useState<string | null>(null);
   const historyRequestIdRef = useRef(0);
   const historyScrollRef = useRef<HTMLDivElement | null>(null);
-  const [aiProvider, setAiProvider] = useState<AiProvider>("auto");
-  const [knowledgeMode, setKnowledgeMode] = useState<CharacterKnowledgeMode>(
-    DEFAULT_CHARACTER_KNOWLEDGE_MODE,
-  );
-  const [supportingCastMode, setSupportingCastMode] = useState<SupportingCastMode>(
-    DEFAULT_SUPPORTING_CAST_MODE,
-  );
   const [personas, setPersonas] = useState<Persona[]>([]);
-  const [personaId, setPersonaId] = useState("none");
+  const [personasReady, setPersonasReady] = useState(false);
+  const [personaLoadError, setPersonaLoadError] = useState(false);
+  const personaId =
+    preferences.persona === "none"
+      ? "none"
+      : preferences.persona
+        ? personas.some((p) => p.id === preferences.persona)
+          ? preferences.persona
+          : "none"
+        : (personas.find((p) => p.is_default)?.id ?? "none");
+  const chatReady = preferencesReady && personasReady;
   const [personaDialog, setPersonaDialog] = useState(false);
   const [editingPersonaId, setEditingPersonaId] = useState<string | null>(null);
   const [personaName, setPersonaName] = useState("");
   const [personaDescription, setPersonaDescription] = useState("");
   const [personaSaving, setPersonaSaving] = useState(false);
   const activePersona = personas.find((persona) => persona.id === personaId);
+  const personaPortrait = usePrivatePortrait(activePersona?.photo_url ?? null, "persona-photos");
   const personaIdRef = useRef(personaId);
   personaIdRef.current = personaId;
   const [errorHidden, setErrorHidden] = useState(false);
   const thoughtsRef = useRef(showThoughts);
   const aiProviderRef = useRef<AiProvider>(aiProvider);
-  const knowledgeModeRef = useRef<CharacterKnowledgeMode>(knowledgeMode);
-  const supportingCastRef = useRef<SupportingCastMode>(supportingCastMode);
+  const knowledgeModeRef = useRef(knowledgeMode);
+  const supportingCastRef = useRef(supportingCastMode);
   thoughtsRef.current = showThoughts;
   aiProviderRef.current = aiProvider;
   knowledgeModeRef.current = knowledgeMode;
@@ -385,70 +380,6 @@ export function ChatWindow({
     saveDraft(chatStorage, user.id, conversationId, input);
   }, [input, user.id, conversationId, draftLoaded]);
 
-  useEffect(() => {
-    const saved = chatStorage.getItem(providerKey(user.id));
-    if (
-      saved === "auto" ||
-      saved === "gemini" ||
-      saved === "groq" ||
-      saved === "openrouter" ||
-      saved === "kimi" ||
-      saved === "openai"
-    ) {
-      setAiProvider(saved);
-    }
-  }, [user.id]);
-
-  const changeAiProvider = (value: AiProvider) => {
-    setAiProvider(value);
-    chatStorage.setItem(providerKey(user.id), value);
-  };
-
-  useEffect(() => {
-    try {
-      setKnowledgeMode(
-        parseCharacterKnowledgeMode(
-          chatStorage.getItem(characterKnowledgeStorageKey(user.id, conversationId)),
-        ),
-      );
-    } catch {
-      setKnowledgeMode(DEFAULT_CHARACTER_KNOWLEDGE_MODE);
-    }
-  }, [user.id, conversationId]);
-
-  const changeKnowledgeMode = (value: string) => {
-    const next = parseCharacterKnowledgeMode(value);
-    knowledgeModeRef.current = next;
-    setKnowledgeMode(next);
-    try {
-      chatStorage.setItem(characterKnowledgeStorageKey(user.id, conversationId), next);
-    } catch {
-      // Private/incognito browser storage may be unavailable.
-    }
-  };
-
-  useEffect(() => {
-    try {
-      setSupportingCastMode(
-        parseSupportingCastMode(
-          chatStorage.getItem(supportingCastStorageKey(user.id, conversationId)),
-        ),
-      );
-    } catch {
-      setSupportingCastMode(DEFAULT_SUPPORTING_CAST_MODE);
-    }
-  }, [user.id, conversationId]);
-
-  const changeSupportingCast = (mode: SupportingCastMode) => {
-    const next = parseSupportingCastMode(mode);
-    supportingCastRef.current = next;
-    setSupportingCastMode(next);
-    try {
-      chatStorage.setItem(supportingCastStorageKey(user.id, conversationId), next);
-    } catch {
-      // Preserve the selected preference for the current session.
-    }
-  };
   const image = useCharacterImage(character);
 
   useEffect(() => {
@@ -456,23 +387,18 @@ export function ChatWindow({
     const load = async () => {
       const { data, error } = await supabase
         .from("personas")
-        .select("id, name, description, role_description, is_default")
+        .select("id, name, description, role_description, is_default, photo_url")
         .eq("user_id", user.id)
         .order("created_at", { ascending: true });
       if (error) {
         console.warn("personas_load_failed");
+        if (!cancelled) setPersonaLoadError(true);
         return;
       }
       if (cancelled) return;
       const items = (data ?? []) as Persona[];
       setPersonas(items);
-      const saved = chatStorage.getItem(personaKey(user.id, conversationId));
-      const defaultPersona = items.find((p) => p.is_default);
-      setPersonaId(
-        saved === "none" || items.some((p) => p.id === saved)
-          ? saved!
-          : (defaultPersona?.id ?? "none"),
-      );
+      setPersonasReady(true);
     };
     void load();
     return () => {
@@ -480,9 +406,20 @@ export function ChatWindow({
     };
   }, [user.id, conversationId]);
 
+  useEffect(() => {
+    if (!chatReady) return;
+    // Pin the first effective choice. Deleting a persona leaves an explicit
+    // "none" rather than silently switching an existing chat to another one.
+    if (
+      preferences.persona === null ||
+      (preferences.persona !== "none" && !personas.some((p) => p.id === preferences.persona))
+    )
+      updatePreferences({ persona: personaId });
+    // The update function is scoped to the keyed chat.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chatReady, preferences.persona, personaId, personas]);
   const selectPersona = (id: string) => {
-    setPersonaId(id);
-    chatStorage.setItem(personaKey(user.id, conversationId), id);
+    updatePreferences({ persona: id });
   };
 
   const openPersonaEditor = (persona?: Persona) => {
@@ -511,7 +448,7 @@ export function ChatWindow({
             .eq("user_id", user.id)
         : supabase.from("personas").insert(payload as never);
       const { data, error } = await query
-        .select("id, name, description, role_description, is_default")
+        .select("id, name, description, role_description, is_default, photo_url")
         .single();
       if (error) throw error;
       const saved = data as Persona;
@@ -546,61 +483,87 @@ export function ChatWindow({
     }
   };
 
-  const loadHistoryPage = async (page: number) => {
+  const loadHistoryPage = async (page: number, search = historySearch) => {
     const requestId = ++historyRequestIdRef.current;
     setHistoryLoading(true);
     setHistoryError(null);
     try {
+      const scopeId = storyId ?? (await resolveLegacyStory(supabase, user.id, character.id));
       const bounds = historyPageRange(page);
-      const { data, error } = await scopeConversation(
-        supabase.from("messages").select("id, role, content"),
-        storyId ?? (await resolveLegacyStory(supabase, user.id, character.id)),
-      )
-        .eq("character_id", character.id)
-        .eq("user_id", user.id)
-        .order("created_at", { ascending: true })
-        .order("id", { ascending: true })
-        .range(bounds.from, bounds.to);
-      if (error) throw error;
-      const pageResult = historyPageRows(data ?? []);
-      let pageRows = pageResult.rows;
-      {
-        const assistantIds = pageRows
-          .filter((item) => item.role === "assistant")
-          .map((item) => item.id);
-        if (assistantIds.length > 0) {
-          const { data: selected, error: selectionError } = await scopeConversation(
-            supabase.from("assistant_response_versions").select("assistant_message_id, content"),
-            storyId ?? (await resolveLegacyStory(supabase, user.id, character.id)),
-          )
-            .eq("character_id", character.id)
-            .eq("user_id", user.id)
-            .eq("is_selected", true)
-            .in("assistant_message_id", assistantIds);
-          if (selectionError) throw selectionError;
-          const selectedById = new Map(
-            (selected ?? []).map((item) => [item.assistant_message_id, item.content]),
-          );
-          pageRows = pageRows.map((item) => ({
-            ...item,
-            content: selectedById.get(item.id) ?? item.content,
-          }));
+      const fetchRows = async (from: number, to: number) => {
+        const { data, error } = await scopeConversation(
+          supabase.from("messages").select("id, role, content"),
+          scopeId,
+        )
+          .eq("character_id", character.id)
+          .eq("user_id", user.id)
+          .order("created_at", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, to);
+        if (error) throw error;
+        const rows = data ?? [];
+        const ids = rows.filter((item) => item.role === "assistant").map((item) => item.id);
+        if (!ids.length) return rows;
+        const { data: selected, error: selectionError } = await scopeConversation(
+          supabase.from("assistant_response_versions").select("assistant_message_id, content"),
+          scopeId,
+        )
+          .eq("character_id", character.id)
+          .eq("user_id", user.id)
+          .eq("is_selected", true)
+          .in("assistant_message_id", ids);
+        if (selectionError) throw selectionError;
+        const byId = new Map(
+          (selected ?? []).map((item) => [item.assistant_message_id, item.content]),
+        );
+        return rows.map((item) => ({ ...item, content: byId.get(item.id) ?? item.content }));
+      };
+      let pageRows;
+      if (!search.trim()) pageRows = await fetchRows(bounds.from, bounds.to);
+      else {
+        const matched: { id: string; role: string; content: string }[] = [];
+        let seen = 0;
+        const batchSize = 100;
+        for (let offset = 0; ; offset += batchSize) {
+          if (requestId !== historyRequestIdRef.current) return;
+          const rows = await fetchRows(offset, offset + batchSize - 1);
+          if (requestId !== historyRequestIdRef.current) return;
+          for (const row of rows) {
+            const visible =
+              row.role === "assistant"
+                ? visibleNarrativeText(row.content, showThoughts && !absentByMessage.has(row.id))
+                : (parseCommand(row.content)?.label ?? visibleNarrativeText(row.content, true));
+            if (historyMatches(visible, search)) {
+              if (seen >= bounds.from) matched.push(row);
+              seen++;
+              if (matched.length > bounds.to - bounds.from) break;
+            }
+          }
+          if (matched.length > bounds.to - bounds.from || rows.length < batchSize) break;
         }
+        pageRows = matched;
       }
       if (requestId !== historyRequestIdRef.current) return;
-      setHistoryRows(pageRows);
-      setHistoryHasMore(pageResult.hasMore);
+      const result = historyPageRows(pageRows);
+      setHistoryRows(result.rows);
+      setHistoryHasMore(result.hasMore);
       setHistoryPage(page);
       if (historyScrollRef.current) historyScrollRef.current.scrollTop = 0;
     } catch (error) {
-      if (requestId === historyRequestIdRef.current) {
+      if (requestId === historyRequestIdRef.current)
         setHistoryError(
           error instanceof Error ? error.message : "Não foi possível carregar o histórico.",
         );
-      }
     } finally {
       if (requestId === historyRequestIdRef.current) setHistoryLoading(false);
     }
+  };
+  const openHistory = () => {
+    setHistorySearch("");
+    setHistorySearchInput("");
+    setHistoryRows([]);
+    setHistoryDialog(true);
+    void loadHistoryPage(0, "");
   };
 
   const initial = useMemo<UIMessage[]>(() => toPersistedChatMessages(stored), [stored]);
@@ -757,7 +720,14 @@ export function ChatWindow({
     }
   }
   const sendOnce = (text: string, retry?: PendingTurn) => {
-    if (sendingLock.current || busy || versionChanging || !text.trim() || text.length > 50000)
+    if (
+      !chatReady ||
+      sendingLock.current ||
+      busy ||
+      versionChanging ||
+      !text.trim() ||
+      text.length > 50000
+    )
       return;
     const existing = readPendingTurn(chatStorage, user.id, conversationId);
     if (existing && existing.id !== retry?.id) {
@@ -825,6 +795,25 @@ export function ChatWindow({
   }, [error]);
   const visibleMessageStart = Math.max(0, messages.length - visibleCount);
   const visibleMessages = messages.slice(visibleMessageStart);
+  const absentByMessage = useMemo(() => {
+    const result = new Set<string>();
+    let presence: ReturnType<typeof updateScenePresence> = "unknown";
+    for (const m of messages) {
+      if (m.role === "assistant" && presence === "absent") result.add(m.id);
+      presence = presenceAfterTurn(
+        character.name,
+        {
+          role: m.role,
+          content:
+            m.role === "assistant"
+              ? (versionsByMessage.get(m.id)?.selected_content ?? messageText(m))
+              : messageText(m),
+        },
+        presence,
+      );
+    }
+    return result;
+  }, [messages, character.name, versionsByMessage]);
   const assistantOrdinals = useMemo(() => assistantTurnOrdinals(messages), [messages]);
 
   async function exportChat(format: "txt" | "json") {
@@ -1155,7 +1144,10 @@ export function ChatWindow({
                     {item.selected ? " · Escolhida" : ""}
                   </p>
                   <div className="whitespace-pre-wrap break-words text-sm">
-                    {visibleNarrativeText(item.content, showThoughts)}
+                    {visibleNarrativeText(
+                      item.content,
+                      showThoughts && !absentByMessage.has(versionViewerMessageId ?? ""),
+                    )}
                   </div>
                 </div>
               ))}
@@ -1173,9 +1165,43 @@ export function ChatWindow({
         <DialogContent className="flex h-[85dvh] max-h-[760px] w-[calc(100%-2rem)] max-w-2xl flex-col overflow-hidden">
           <DialogTitle>Histórico desde o início</DialogTitle>
           <DialogDescription>
-            Consulte as mensagens antigas sem alterar a conversa atual. Exibindo até 30 por página,
-            em ordem cronológica.
+            Consulte ou busque mensagens em todo o histórico desta conversa, inclusive a versão
+            selecionada de cada resposta.
           </DialogDescription>
+          <form
+            className="flex gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              setHistorySearch(historySearchInput.trim());
+              setHistoryRows([]);
+              void loadHistoryPage(0, historySearchInput.trim());
+            }}
+          >
+            <Input
+              aria-label="Buscar no histórico"
+              className="min-w-0 flex-1"
+              placeholder="Buscar no histórico…"
+              value={historySearchInput}
+              onChange={(e) => setHistorySearchInput(e.target.value)}
+              maxLength={200}
+            />
+            <Button type="submit" variant="outline">
+              <Search className="size-4" /> Buscar
+            </Button>
+            {historySearch && (
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  setHistorySearch("");
+                  setHistorySearchInput("");
+                  void loadHistoryPage(0, "");
+                }}
+              >
+                Limpar
+              </Button>
+            )}
+          </form>
           <div
             ref={historyScrollRef}
             className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain py-2"
@@ -1185,17 +1211,23 @@ export function ChatWindow({
             )}
             {historyError && <p className="text-sm text-destructive">{historyError}</p>}
             {!historyLoading && !historyError && historyRows.length === 0 && (
-              <p className="text-sm text-muted-foreground">Nenhuma mensagem nesta página.</p>
+              <p className="text-sm text-muted-foreground">
+                {historySearch ? "Nenhuma mensagem encontrada." : "Nenhuma mensagem nesta página."}
+              </p>
             )}
             {historyRows.map((message) => (
               <div key={message.id} className="rounded-xl border border-border/60 p-3">
                 <p className="mb-2 text-xs font-semibold text-muted-foreground">
-                  {message.role === "user" ? "Você" : character.name}
+                  {message.role === "user" ? activePersona?.name || "Você" : character.name}
                 </p>
                 <div className="whitespace-pre-wrap break-words text-sm leading-relaxed">
                   {message.role === "assistant"
-                    ? visibleNarrativeText(message.content, showThoughts)
-                    : message.content}
+                    ? visibleNarrativeText(
+                        message.content,
+                        showThoughts && !absentByMessage.has(message.id),
+                      )
+                    : (parseCommand(message.content)?.label ??
+                      visibleNarrativeText(message.content, true))}
                 </div>
                 {responseVersionsEnabled && message.role === "assistant" && (
                   <Button
@@ -1343,6 +1375,19 @@ export function ChatWindow({
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  className="hidden size-10 sm:inline-flex"
+                  onClick={openHistory}
+                  aria-label="Buscar no histórico"
+                  title="Buscar no histórico"
+                >
+                  <Search className="size-4" />
+                </Button>
+              </>
               <Button
                 type="button"
                 variant="outline"
@@ -1360,6 +1405,7 @@ export function ChatWindow({
                 variant="outline"
                 className="size-10 border-border/80 bg-background/50 lg:w-auto lg:px-3"
                 onClick={() => openConversationMenu("settings")}
+                disabled={!chatReady}
                 aria-label="Abrir configurações da conversa"
                 title="Configurações da conversa"
               >
@@ -1398,15 +1444,7 @@ export function ChatWindow({
                   A tela carrega somente as mensagens mais recentes; consulte todas as páginas no
                   histórico.
                 </p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setHistoryDialog(true);
-                    void loadHistoryPage(0);
-                  }}
-                >
+                <Button type="button" variant="outline" size="sm" onClick={openHistory}>
                   Consultar histórico completo
                 </Button>
               </div>
@@ -1471,7 +1509,9 @@ export function ChatWindow({
                     character={character}
                     portraitSrc={image}
                     role={message.role}
-                    showThoughts={showThoughts}
+                    showThoughts={showThoughts && !absentByMessage.has(message.id)}
+                    personaName={activePersona?.name}
+                    personaPortrait={personaPortrait}
                     text={shownText}
                   />
                   {
@@ -1706,6 +1746,50 @@ export function ChatWindow({
             <div className="flex flex-wrap items-center gap-1.5">
               <Button
                 type="button"
+                className="editorial-action h-10 rounded-md px-2.5 text-xs"
+                disabled={
+                  !chatReady ||
+                  busy ||
+                  deletingMessages ||
+                  versionChanging ||
+                  !!unconfirmedTurn ||
+                  !!input.trim() ||
+                  stored.at(-1)?.role === "user"
+                }
+                onClick={() => sendOnce(commandMarker("continue"))}
+                title={
+                  input.trim()
+                    ? "Envie ou apague seu rascunho antes de continuar"
+                    : "Continuar a cena atual"
+                }
+              >
+                <Play className="size-4" /> Continuar
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-10 rounded-md px-2.5 text-xs"
+                onClick={formatThought}
+                aria-label="Inserir pensamento"
+                title="Marcar pensamento privado"
+              >
+                <Brain className="size-4" />
+                <span className="hidden sm:inline">Pensamento</span>
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="size-10 sm:hidden"
+                onClick={openHistory}
+                aria-label="Buscar no histórico"
+                title="Buscar no histórico"
+              >
+                <Search className="size-4" />
+              </Button>
+              <Button
+                type="button"
                 variant="outline"
                 size="sm"
                 onClick={() => setStoryMemoryDialog(true)}
@@ -1779,6 +1863,17 @@ export function ChatWindow({
                 <span className="hidden sm:inline">Guie a sua história</span>
               </Button>
             </div>
+            {personaLoadError && (
+              <p role="alert" className="text-xs text-destructive">
+                Não foi possível carregar suas personas. Atualize a página para tentar novamente; o
+                envio foi bloqueado para manter a identidade da conversa.
+              </p>
+            )}
+            {syncState === "local" && (
+              <p className="text-xs text-muted-foreground" role="status">
+                Preferências salvas neste navegador; sincronização indisponível.
+              </p>
+            )}
             {unconfirmedTurn && !busy && (
               <div className="max-h-[30dvh] space-y-2 overflow-y-auto rounded-lg border border-border bg-card p-3 text-xs">
                 <p className="font-medium">Envio aguardando confirmação</p>
@@ -1835,6 +1930,7 @@ export function ChatWindow({
               onSubmit={(message) => {
                 const text = message.text; // Keep the author's original paragraph breaks.
                 if (
+                  !chatReady ||
                   !text.trim() ||
                   busy ||
                   versionChanging ||
@@ -1854,6 +1950,7 @@ export function ChatWindow({
               }}
             >
               <PromptInputTextarea
+                ref={composerRef}
                 autoFocus={false}
                 rows={1}
                 value={input}
@@ -1866,6 +1963,7 @@ export function ChatWindow({
                 status={status}
                 onStop={stopAndReconcile}
                 disabled={
+                  !chatReady ||
                   versionChanging ||
                   deletingMessages ||
                   (!busy && (!input.trim() || Boolean(unconfirmedTurn)))
@@ -1907,14 +2005,17 @@ export function ChatWindow({
           showThoughts={showThoughts}
           onThoughtsChange={changeThoughts}
           busy={busy}
-          blocked={versionChanging || deletingMessages}
+          blocked={!chatReady || versionChanging || deletingMessages}
           exporting={exporting}
-          onCommand={(id) => sendOnce(commandMarker(id))}
-          onShowCharacter={() => setOpenInfo(true)}
-          onShowHistory={() => {
-            setHistoryDialog(true);
-            void loadHistoryPage(0);
+          onCommand={(id) => {
+            if (id === "continue" && input.trim()) {
+              window.alert("Envie ou apague o rascunho antes de continuar.");
+              return;
+            }
+            sendOnce(commandMarker(id));
           }}
+          onShowCharacter={() => setOpenInfo(true)}
+          onShowHistory={openHistory}
           onShowMemory={() => setStoryMemoryDialog(true)}
           onExport={(format) => {
             void exportChat(format);
@@ -1927,9 +2028,9 @@ export function ChatWindow({
             void clearHistory();
           }}
           visualMode={visualMode}
-          onVisualModeChange={setVisualMode}
+          onVisualModeChange={(value) => updatePreferences({ visualMode: value })}
           visualFrequency={visualFrequency}
-          onVisualFrequencyChange={setVisualFrequency}
+          onVisualFrequencyChange={(value) => updatePreferences({ visualFrequency: value })}
         />
         <VisualCaptureDialog
           open={visualOpen}
@@ -2052,12 +2153,16 @@ function CharacterDialog({
 const Bubble = memo(function Bubble({
   character,
   portraitSrc,
+  personaName,
+  personaPortrait,
   role,
   text,
   showThoughts,
 }: {
   character: Character;
   portraitSrc: string;
+  personaName?: string | undefined;
+  personaPortrait?: string;
   role: string;
   text: string;
   showThoughts: boolean;
@@ -2075,13 +2180,41 @@ const Bubble = memo(function Bubble({
     return (
       <div className="editorial-user-message ml-auto w-fit min-w-0 max-w-[94%] rounded-xl border border-primary/65 px-4 py-3 sm:max-w-[86%] sm:px-5">
         <div className="mb-1 flex items-center gap-2 font-display text-base font-semibold">
-          <UserRound className="size-4 text-primary" aria-hidden="true" /> Você
+          {personaPortrait ? (
+            <img
+              src={personaPortrait}
+              alt=""
+              referrerPolicy="no-referrer"
+              className="size-9 rounded-full border border-primary/50 object-cover object-top"
+            />
+          ) : (
+            <UserRound className="size-5 text-primary" aria-hidden="true" />
+          )}
+          {personaName || "Você"}
         </div>
-        <div className="editorial-narrative whitespace-pre-wrap break-words">{text}</div>
+        {(/\[\s*pensamento\s*\]|<thought>/i.test(text)
+          ? parseNarrativeSegments(text)
+          : [{ type: "body", text }]
+        ).map((segment, index) =>
+          segment.type === "thought" ? (
+            <div
+              key={index}
+              className="editorial-narrative my-1 whitespace-pre-wrap break-words rounded-r-md border-l-2 border-primary/60 bg-primary/5 px-3 py-2 italic"
+              role="note"
+              aria-label="Pensamento privado da persona"
+            >
+              {segment.text}
+            </div>
+          ) : (
+            <div key={index} className="editorial-narrative whitespace-pre-wrap break-words">
+              {segment.text}
+            </div>
+          ),
+        )}
       </div>
     );
   }
-  const segments = parseNarrativeSegments(text);
+  const segments = sceneThoughtSegments(character.name, text);
   return (
     <div className="flex min-w-0 items-start gap-2.5 sm:gap-3">
       <Avatar character={character} image={portraitSrc} className="size-9 text-lg sm:size-11" />

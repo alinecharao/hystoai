@@ -72,6 +72,7 @@ export type CompactNarrativeSections = {
   knowledgeMode: "cautious" | "natural" | "established";
   castMode: "discreet" | "balanced" | "participative";
   thoughtsEnabled: boolean;
+  presencePolicy?: string;
 };
 
 /**
@@ -109,6 +110,7 @@ export function buildCompactNarrativeSystem(input: CompactNarrativeSections): st
     "SECUNDÁRIOS: personagens presentes podem falar e agir com vozes próprias quando a situação permitir, sem pensamentos privados. Não invente chegada ou presença de novos personagens. Não substitua a participação dos secundários pela fala da persona.",
     `MODO DE SECUNDÁRIOS: ${input.castMode}. discreet: participação apenas quando pertinente; balanced: participação natural; participative: participação mais ativa dos presentes, sem todos falarem a cada turno.`,
     `MODO DE CONHECIMENTO: ${input.knowledgeMode}. established: só fatos explicitamente conhecidos; cautious: cautela com referências não estabelecidas; natural: familiaridade plausível sem certeza artificial. Nunca transfira fatos privados de um personagem para outro.`,
+    input.presencePolicy ?? "",
     input.thoughtsEnabled
       ? "PENSAMENTOS: [pensamento]...[/pensamento] somente do personagem principal da IA quando PRESENTE na cena em foco; no máximo quando causalmente relevante. Nenhum pensamento da persona nem de secundários."
       : "PENSAMENTOS DESATIVADOS: não escreva [pensamento] nem pensamentos internos de qualquer personagem.",

@@ -244,3 +244,16 @@ it("rejects over-limit accounts before appending or calling a model", async () =
   expect(calls.map((c) => c.name)).toEqual(["reserve_ai_request"]);
   expect(state.stream).toBeNull();
 });
+
+it("continues without forced developments and suppresses thoughts for explicit absence", async () => {
+  vi.stubEnv("HYSTO_MULTI_STORIES", "true");
+  mockDatabase([
+    { ...reply, content: "A conversa prosseguiu." },
+    { ...turn, content: "Flora saiu do quarto." },
+  ]);
+  expect((await post("story", { text: "[[cmd:continue]]", thoughts: true })).status).toBe(200);
+  const generation = state.stream as { system: string; messages: { content: string }[] };
+  expect(generation.system).toContain("AUSÊNCIA EXPLÍCITA CONFIRMADA");
+  expect(generation.system).toContain("PENSAMENTOS DESATIVADOS");
+  expect(generation.messages.at(-1)?.content).toContain("Não repita a última resposta");
+});

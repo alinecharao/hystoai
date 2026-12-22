@@ -1,3 +1,9 @@
+import {
+  ABSENCE_POLICY,
+  hasExplicitAbsence,
+  withoutPrivateThoughts,
+  withoutThoughtsAfterDeparture,
+} from "@/lib/scene-presence";
 import { bearerToken, readBoundedJson, safeErrorMetadata } from "@/lib/server/request-security";
 import { createClient } from "@supabase/supabase-js";
 import { createOpenAI } from "@ai-sdk/openai";
@@ -458,6 +464,8 @@ export function createChatHandlers(mode: ChatMode) {
       }
 
       const COMMANDS: Record<string, string> = {
+        continue:
+          "DIREÇÃO DE CENA: continue exatamente do ponto em que a última resposta terminou. Desenvolva somente a interação ou situação já em curso, no ritmo natural. Não repita a última resposta, não introduza acontecimentos, pessoas, riscos, conflitos, mudanças de local ou saltos temporais por causa deste comando. Não invente ações, falas, decisões, pensamentos ou reações da persona do usuário. Se o próximo passo depender dela, deixe espaço para que ela responda; não force a continuidade.",
         advance:
           "DIREÇÃO DE CENA: introduza um desenvolvimento lógico e interessante que se encaixe na cena atual, respeitando fatos estabelecidos, ritmo e personagens presentes. Não force mudanças sem preparação.",
         "new-scene":
@@ -631,6 +639,10 @@ export function createChatHandlers(mode: ChatMode) {
         selectedPersona = persona;
       }
 
+      const explicitlyAbsent = hasExplicitAbsence(character.name, [
+        ...full,
+        { role: "user", content: text },
+      ]);
       const promptSections = buildCharacterPromptSections(character);
 
       const system = [
@@ -721,7 +733,8 @@ export function createChatHandlers(mode: ChatMode) {
         contextNote,
         buildCharacterKnowledgePolicy(body.knowledgeMode),
         buildSupportingCastPolicy(body.supportingCastMode),
-        buildThoughtPlacementPolicy(body.thoughts === true),
+        buildThoughtPlacementPolicy(body.thoughts === true && !explicitlyAbsent),
+        explicitlyAbsent ? ABSENCE_POLICY : "",
       ]
         .filter(Boolean)
         .join("\n\n");
@@ -817,7 +830,8 @@ export function createChatHandlers(mode: ChatMode) {
         memoryKnowledge: storyMemory?.known_facts ?? "",
         knowledgeMode: parseCharacterKnowledgeMode(body.knowledgeMode),
         castMode: parseSupportingCastMode(body.supportingCastMode),
-        thoughtsEnabled: body.thoughts === true,
+        thoughtsEnabled: body.thoughts === true && !explicitlyAbsent,
+        ...(explicitlyAbsent ? { presencePolicy: ABSENCE_POLICY } : {}),
       });
       const groqCanHandleTurn =
         selectGroqNarrativeMessages(
@@ -1283,7 +1297,11 @@ export function createChatHandlers(mode: ChatMode) {
           },
           onFinish: async ({ text: reply, finishReason }) => {
             try {
-              const cleanedReply = removeGenerationLoops(reply);
+              const cleanedReply = removeGenerationLoops(
+                explicitlyAbsent || body.thoughts !== true
+                  ? withoutPrivateThoughts(reply)
+                  : withoutThoughtsAfterDeparture(character.name, reply),
+              );
               if (request.signal.aborted || !cleanedReply || savedAssistant) {
                 return;
               }

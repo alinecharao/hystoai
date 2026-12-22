@@ -20,6 +20,13 @@ export type CharacterSummary = Pick<
 
 export const SCENE_COMMANDS = [
   {
+    id: "continue",
+    label: "Continuar",
+    description:
+      "Prossiga naturalmente do ponto atual, sem forçar acontecimentos ou controlar a persona.",
+    icon: "→",
+  },
+  {
     id: "advance",
     label: "/Algo Acontece",
     description: "Introduza um desenvolvimento lógico que se encaixe na cena atual.",
