@@ -10,6 +10,7 @@ import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import type { ComponentProps, HTMLAttributes, ReactElement } from "react";
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { Streamdown, type PluginConfig } from "streamdown";
+import { narrativePlugins } from "./narrative-plugins";
 
 export type MessageProps = HTMLAttributes<HTMLDivElement> & {
   from: UIMessage["role"];
@@ -270,10 +271,6 @@ export type MessageResponseProps = ComponentProps<typeof Streamdown>;
 const basePlugins: PluginConfig = { cjk };
 let codeLoad: Promise<NonNullable<PluginConfig["code"]>> | undefined;
 let mathLoad: Promise<NonNullable<PluginConfig["math"]>> | undefined;
-export function narrativePlugins(text: unknown) {
-  const value = typeof text === "string" ? text : "";
-  return { code: /(?:^|\n)\s*(?:```|~~~)/.test(value), math: /\$|\\[([]/.test(value) };
-}
 export const MessageResponse = memo(function MessageResponse({
   className,
   ...props

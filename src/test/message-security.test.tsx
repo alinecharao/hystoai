@@ -1,6 +1,7 @@
 import { render, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { MessageResponse, narrativePlugins } from "@/components/ai-elements/message";
+import { MessageResponse } from "@/components/ai-elements/message";
+import { narrativePlugins } from "@/components/ai-elements/narrative-plugins";
 describe("Untrusted narrative markup", () => {
   it("does not load remote images or raw HTML from narrative text", () => {
     const { container } = render(
