@@ -1,3 +1,4 @@
+import { EditorialLoading } from "@/components/editorial-feedback";
 import {
   assistantTurnOrdinals,
   EMPTY_OVERVIEW,
@@ -1130,9 +1131,7 @@ export function ChatWindow({
           </DialogDescription>
           {versionViewerMessageId && (
             <div className="space-y-3">
-              {viewedVersionsLoading && (
-                <p className="text-sm text-muted-foreground">Carregando versões...</p>
-              )}
+              {viewedVersionsLoading && <EditorialLoading>Carregando versões...</EditorialLoading>}
               {viewedVersionsError && (
                 <p role="alert" className="text-sm text-destructive">
                   {viewedVersionsError.message}
@@ -1209,9 +1208,7 @@ export function ChatWindow({
             ref={historyScrollRef}
             className="editorial-scroll min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain py-2"
           >
-            {historyLoading && (
-              <p className="text-sm text-muted-foreground">Carregando mensagens...</p>
-            )}
+            {historyLoading && <EditorialLoading>Carregando mensagens...</EditorialLoading>}
             {historyError && <p className="text-sm text-destructive">{historyError}</p>}
             {!historyLoading && !historyError && historyRows.length === 0 && (
               <p className="text-sm text-muted-foreground">
@@ -1292,18 +1289,20 @@ export function ChatWindow({
           <DialogDescription>
             Descreva sua protagonista. A IA não poderá controlar as ações dela.
           </DialogDescription>
-          <label className="space-y-1 text-sm">
+          <label className="editorial-form-section block space-y-2 text-sm">
             Nome
             <Input
+              className="bg-background"
               maxLength={80}
               value={personaName}
               onChange={(e) => setPersonaName(e.target.value)}
               placeholder="Nome da persona"
             />
           </label>
-          <label className="space-y-1 text-sm">
+          <label className="editorial-form-section block space-y-2 text-sm">
             Descrição e características
             <Textarea
+              className="bg-background"
               maxLength={6000}
               rows={7}
               value={personaDescription}

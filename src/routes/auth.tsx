@@ -1,5 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { BookOpen, Eye, EyeOff, LoaderCircle, LockKeyhole, Mail, Sparkles } from "lucide-react";
+import { EditorialNotice } from "@/components/editorial-feedback";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable/index";
 
@@ -37,6 +39,8 @@ function AuthPage() {
   const [password, setPassword] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [confirmation, setConfirmation] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -68,6 +72,7 @@ function AuthPage() {
     if (busy) return;
     setBusy(true);
     setMsg(null);
+    setConfirmation(false);
     try {
       if (mode === "in") {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
@@ -92,8 +97,10 @@ function AuthPage() {
           options: { emailRedirectTo: window.location.origin },
         });
         if (error) setMsg(describeAuthError(error));
-        else if (!data.session) setMsg("Confira seu e-mail para confirmar a conta.");
-        else await navigate({ to: "/dashboard", replace: true });
+        else if (!data.session) {
+          setConfirmation(true);
+          setMsg("Confira seu e-mail para confirmar a conta.");
+        } else await navigate({ to: "/dashboard", replace: true });
       }
     } catch (error) {
       console.warn("hysto_auth_request_failed");
@@ -108,6 +115,7 @@ function AuthPage() {
     if (busy) return;
     setBusy(true);
     setMsg(null);
+    setConfirmation(false);
     try {
       const result = await lovable.auth.signInWithOAuth("google", {
         redirect_uri: `${window.location.origin}/auth`,
@@ -121,49 +129,105 @@ function AuthPage() {
     }
   }
 
-  const field =
-    "w-full rounded-lg border border-input bg-background px-3 py-2.5 text-sm outline-none focus:border-primary";
-
   return (
-    <div className="flex min-h-screen items-center justify-center px-5">
-      <div className="w-full max-w-sm">
-        <h1 className="text-center font-display text-5xl italic text-primary">Hysto</h1>
-        <p className="mb-8 mt-2 text-center text-sm text-muted-foreground">
-          {mode === "in" ? "Entre para continuar suas conversas" : "Crie sua conta"}
+    <main className="editorial-auth grid min-h-dvh items-center px-4 py-8 sm:px-8 lg:grid-cols-[1fr_minmax(26rem,32rem)] lg:gap-12 lg:px-[7vw]">
+      <div className="mx-auto flex max-w-lg flex-col items-center text-center lg:items-start lg:text-left">
+        <span className="relative text-primary">
+          <BookOpen className="size-12 lg:size-16" strokeWidth={1.25} aria-hidden="true" />
+          <Sparkles className="absolute -right-4 -top-2 size-6" aria-hidden="true" />
+        </span>
+        <div className="mt-2 font-display text-5xl tracking-tight sm:text-6xl lg:text-7xl">
+          Hysto<span className="text-primary">AI</span>
+        </div>
+        <div aria-hidden="true" className="editorial-dossier-rule justify-center lg:justify-start">
+          ✦
+        </div>
+      </div>
+
+      <section className="editorial-frame mx-auto w-full max-w-md bg-background/95 p-6 shadow-2xl sm:p-9">
+        <h1 className="font-display text-3xl sm:text-4xl">
+          {mode === "in" ? "Entre na sua história" : "Crie sua conta"}
+        </h1>
+        <p className="mb-6 mt-2 text-sm text-muted-foreground">
+          {mode === "in"
+            ? "Acesse suas conversas e personagens."
+            : "Comece a criar seus personagens e narrativas."}
         </p>
         <button
           type="button"
           disabled={busy}
           onClick={() => void google()}
-          className="mb-4 w-full disabled:opacity-50 rounded-lg border border-border bg-card py-2.5 text-sm font-medium hover:border-primary"
+          className="flex min-h-12 w-full items-center justify-center gap-3 rounded-lg border border-input bg-card px-3 text-sm font-medium hover:border-primary disabled:opacity-50"
         >
+          <span
+            aria-hidden="true"
+            className="grid size-6 place-items-center rounded-full bg-foreground font-bold text-background"
+          >
+            G
+          </span>
           Continuar com Google
         </button>
-        <div className="mb-4 text-center text-xs text-muted-foreground">ou</div>
-        <form onSubmit={submit} className="space-y-3">
-          <input
-            type="email"
-            required
-            placeholder="E-mail"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className={field}
-          />
-          <input
-            type="password"
-            required
-            minLength={6}
-            placeholder="Senha"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className={field}
-          />
-          {msg && <p className="text-sm text-muted-foreground">{msg}</p>}
+        <div className="my-5 flex items-center gap-3 text-xs text-muted-foreground">
+          <span className="h-px flex-1 bg-border" /> ou <span className="h-px flex-1 bg-border" />
+        </div>
+        <form onSubmit={submit} className="space-y-4">
+          <label className="block space-y-2 text-sm font-medium">
+            E-mail
+            <span className="relative block">
+              <Mail
+                className="pointer-events-none absolute left-3 top-3.5 size-4 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <input
+                type="email"
+                required
+                autoComplete="email"
+                placeholder="seu@email.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="editorial-field min-h-12 pl-10"
+              />
+            </span>
+          </label>
+          <div className="space-y-2 text-sm font-medium">
+            <label htmlFor="auth-password">Senha</label>
+            <span className="relative block">
+              <LockKeyhole
+                className="pointer-events-none absolute left-3 top-3.5 size-4 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <input
+                id="auth-password"
+                type={showPassword ? "text" : "password"}
+                required
+                minLength={6}
+                autoComplete={mode === "in" ? "current-password" : "new-password"}
+                placeholder="Sua senha"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="editorial-field min-h-12 pl-10 pr-12"
+              />
+              <button
+                type="button"
+                className="absolute inset-y-0 right-1 grid w-10 place-items-center text-muted-foreground hover:text-foreground"
+                onClick={() => setShowPassword(!showPassword)}
+                aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}
+              >
+                {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+              </button>
+            </span>
+          </div>
+          {msg && (
+            <EditorialNotice tone={confirmation ? "success" : "error"}>{msg}</EditorialNotice>
+          )}
           <button
             disabled={busy}
-            className="w-full rounded-lg bg-primary py-2.5 text-sm font-semibold text-primary-foreground disabled:opacity-50"
+            className="editorial-action flex min-h-12 w-full items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold disabled:opacity-50"
           >
-            {mode === "in" ? "Entrar" : "Criar conta"}
+            {busy && (
+              <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" />
+            )}
+            {busy ? "Aguarde…" : mode === "in" ? "Entrar" : "Criar conta"}
           </button>
         </form>
         <button
@@ -172,12 +236,14 @@ function AuthPage() {
           onClick={() => {
             setMode(mode === "in" ? "up" : "in");
             setMsg(null);
+            setConfirmation(false);
+            setShowPassword(false);
           }}
-          className="mt-4 disabled:opacity-50 w-full text-center text-sm text-muted-foreground hover:text-foreground"
+          className="mt-5 w-full text-center text-sm text-primary hover:underline disabled:opacity-50"
         >
           {mode === "in" ? "Não tem conta? Criar agora" : "Já tem conta? Entrar"}
         </button>
-      </div>
-    </div>
+      </section>
+    </main>
   );
 }

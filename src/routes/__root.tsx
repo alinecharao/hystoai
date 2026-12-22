@@ -10,25 +10,27 @@ import {
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
 
+import { BookOpen, AlertCircle } from "lucide-react";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { isStaleModuleImportFailure } from "../lib/stale-module-recovery";
 
 function NotFoundComponent() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <div className="max-w-md text-center">
-        <h1 className="text-7xl font-bold text-foreground">404</h1>
-        <h2 className="mt-4 text-xl font-semibold text-foreground">Page not found</h2>
+    <div className="editorial-auth flex min-h-dvh items-center justify-center px-4">
+      <div className="editorial-frame w-full max-w-md bg-background/95 p-7 text-center sm:p-9">
+        <BookOpen className="mx-auto mb-4 size-10 text-primary" aria-hidden="true" />
+        <h1 className="font-display text-6xl text-foreground">404</h1>
+        <h2 className="mt-4 text-xl font-semibold text-foreground">Página não encontrada</h2>
         <p className="mt-2 text-sm text-muted-foreground">
-          The page you're looking for doesn't exist or has been moved.
+          A página que você procura não existe ou foi movida.
         </p>
         <div className="mt-6">
           <Link
             to="/"
-            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+            className="editorial-action inline-flex items-center justify-center rounded-lg px-4 py-2.5 text-sm font-medium"
           >
-            Go home
+            Voltar ao início
           </Link>
         </div>
       </div>
@@ -45,9 +47,10 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
   }, [error]);
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <div className="max-w-md text-center">
-        <h1 className="text-xl font-semibold tracking-tight text-foreground">
+    <div className="editorial-auth flex min-h-dvh items-center justify-center px-4">
+      <div className="editorial-frame w-full max-w-md bg-background/95 p-7 text-center sm:p-9">
+        <AlertCircle className="mx-auto mb-4 size-9 text-primary" aria-hidden="true" />
+        <h1 className="font-display text-2xl text-foreground">
           {staleModule ? "O chat precisa ser atualizado" : "Não foi possível carregar esta página"}
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
@@ -65,7 +68,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
               router.invalidate();
               reset();
             }}
-            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+            className="editorial-action inline-flex items-center justify-center rounded-lg px-4 py-2.5 text-sm font-medium"
           >
             {staleModule ? "Atualizar aplicativo" : "Tentar novamente"}
           </button>
@@ -91,7 +94,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       },
       { title: "Hysto" },
       { name: "description", content: "Chat com personagens de IA" },
-      { name: "theme-color", content: "#120e0c" },
+      { name: "theme-color", content: "#0b1722" },
       { name: "mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-status-bar-style", content: "black" },

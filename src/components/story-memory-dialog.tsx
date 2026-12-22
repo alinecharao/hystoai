@@ -1,3 +1,4 @@
+import { EditorialLoading } from "@/components/editorial-feedback";
 import { resolveLegacyStory, scopeConversation } from "@/lib/legacy-story";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -181,7 +182,7 @@ export function StoryMemoryDialog({
           />
           <div className="border-t border-border/60 pt-3">
             <h3 className="mb-2 font-display text-lg">Resumo automático (opcional, usa IA)</h3>
-            {isPending && <p className="text-sm text-muted-foreground">Carregando memória...</p>}
+            {isPending && <EditorialLoading>Carregando memória...</EditorialLoading>}
             {error && (
               <p className="text-sm text-destructive">
                 Não foi possível ler a memória. A história foi preservada.

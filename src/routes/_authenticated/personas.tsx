@@ -13,8 +13,12 @@ import {
   CircleX,
   Check,
   Eye,
+  ImagePlus,
+  Save,
+  LoaderCircle,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { EditorialLoading, EditorialNotice } from "@/components/editorial-feedback";
 import { Button } from "@/components/ui/button";
 import { DossierPortrait, DossierRule, DossierSection } from "@/components/editorial-dossier";
 import { Input } from "@/components/ui/input";
@@ -193,13 +197,9 @@ function PersonasPage() {
             <Plus className="size-4" /> Nova persona
           </Button>
         </div>
-        {error && (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        )}
+        {error && <EditorialNotice tone="error">{error}</EditorialNotice>}
         {loading ? (
-          <p>Carregando personas...</p>
+          <EditorialLoading>Carregando personas...</EditorialLoading>
         ) : items.length === 0 ? (
           <div className="rounded-xl border border-dashed p-10 text-center text-muted-foreground">
             <UserRound className="mx-auto mb-3 size-8" />
@@ -325,113 +325,191 @@ function PersonasPage() {
           }
         }}
       >
-        <DialogContent className="editorial-profile-dialog max-h-[90dvh] w-[calc(100%_-_1rem)] max-w-xl overflow-y-auto rounded-xl">
-          <DialogTitle className="font-display text-2xl">
-            {editing ? "Editar persona" : "Nova persona"}
-          </DialogTitle>
-          <DialogDescription>
-            Essas informações ajudam a IA a reconhecer sua protagonista, sem controlar suas ações.
-          </DialogDescription>
-          {formError && (
-            <p
-              role="alert"
-              className="rounded-lg border border-destructive/40 p-3 text-sm text-destructive"
-            >
-              {formError}
-            </p>
-          )}
-          <label className="block space-y-2 text-sm">
-            Foto da persona
-            <Input
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (!file) return;
-                if (!isPortraitFile(file)) {
-                  setFormError("Escolha uma imagem JPG, PNG ou WebP de até 5 MB.");
-                  e.target.value = "";
-                  return;
-                }
-                setFormError("");
-                setPhotoFile(file);
-                setPhotoPreview(URL.createObjectURL(file));
-              }}
-            />
-            <span className="block text-xs text-muted-foreground">JPG, PNG ou WebP, até 5 MB.</span>
-          </label>
-          {(photoPreview || privatePreview) && (
-            <img
-              referrerPolicy="no-referrer"
-              src={photoPreview || privatePreview}
-              alt="Prévia da persona"
-              className="size-20 rounded-full object-cover"
-            />
-          )}
-          <label className="space-y-1 text-sm">
-            Ou use uma URL de imagem
-            <Input
-              value={photoUrl}
-              onChange={(e) => {
-                setPhotoUrl(e.target.value);
-                setPhotoFile(null);
-                setPhotoPreview(null);
-              }}
-              placeholder="https://..."
-            />
-          </label>
-          <label className="space-y-1 text-sm">
-            Nome
-            <Input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
-          </label>
-          <div className="grid grid-cols-2 gap-3">
-            <label className="space-y-1 text-sm">
-              Gênero
-              <Input value={gender} onChange={(e) => setGender(e.target.value)} />
-            </label>
-            <label className="space-y-1 text-sm">
-              Idade
-              <Input
-                type="number"
-                min={1}
-                max={120}
-                value={age}
-                onChange={(e) => setAge(e.target.value)}
-              />
+        <DialogContent className="editorial-profile-dialog editorial-aux-dialog flex max-h-[91dvh] w-[calc(100%_-_1.5rem)] max-w-xl flex-col gap-0 overflow-hidden rounded-xl p-0">
+          <div className="editorial-landscape shrink-0 border-b border-border px-5 pb-4 pt-6 sm:px-6">
+            <DialogTitle className="pr-10 font-display text-2xl sm:text-3xl">
+              {editing ? "Editar persona" : "Nova persona"}
+            </DialogTitle>
+            <DialogDescription className="mt-2 pr-6">
+              Essas informações ajudam a IA a reconhecer sua protagonista, sem controlar suas ações.
+            </DialogDescription>
+          </div>
+          <div className="editorial-scroll min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-6">
+            <section className="editorial-form-section space-y-4">
+              <h2 className="editorial-form-title">
+                <ImagePlus className="size-5 text-primary" /> Retrato
+              </h2>
+              <div className="flex items-center gap-3">
+                <div className="editorial-frame flex h-32 w-24 shrink-0 sm:h-36 sm:w-28 items-center justify-center overflow-hidden bg-secondary">
+                  {photoPreview || privatePreview ? (
+                    <img
+                      referrerPolicy="no-referrer"
+                      src={photoPreview || privatePreview}
+                      alt="Prévia da persona"
+                      className="size-full object-contain"
+                    />
+                  ) : (
+                    <UserRound className="size-12 text-muted-foreground" aria-hidden="true" />
+                  )}
+                </div>
+                <div className="min-w-0 flex-1 space-y-3">
+                  <label className="block space-y-2 text-sm">
+                    <span className="sr-only">Foto da persona</span>
+                    <input
+                      className="peer sr-only"
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        if (!isPortraitFile(file)) {
+                          setFormError("Escolha uma imagem JPG, PNG ou WebP de até 5 MB.");
+                          e.target.value = "";
+                          return;
+                        }
+                        setFormError("");
+                        setPhotoFile(file);
+                        setPhotoPreview(URL.createObjectURL(file));
+                        e.target.value = "";
+                      }}
+                    />
+                    <span className="block cursor-pointer rounded-lg border border-input px-3 py-2 text-center text-sm hover:border-primary peer-focus-visible:ring-2 peer-focus-visible:ring-primary">
+                      Selecionar foto
+                    </span>
+                    <span className="block break-words text-xs text-muted-foreground">
+                      {photoFile ? photoFile.name : "JPG, PNG ou WebP, até 5 MB."}
+                    </span>
+                  </label>
+                </div>
+              </div>
+              <label className="block space-y-1 text-sm">
+                Ou use uma URL de imagem
+                <Input
+                  className="min-h-10 min-w-0 bg-background"
+                  value={photoUrl}
+                  onChange={(e) => {
+                    setPhotoUrl(e.target.value);
+                    setPhotoFile(null);
+                    setPhotoPreview(null);
+                  }}
+                  placeholder="https://..."
+                />
+              </label>
+            </section>
+            <section className="editorial-form-section space-y-3">
+              <h2 className="editorial-form-title">
+                <UserRound className="size-5 text-primary" /> Identidade
+              </h2>
+              <label className="block space-y-1 text-sm">
+                Nome
+                <Input
+                  className="min-h-10 min-w-0 bg-background"
+                  value={name}
+                  maxLength={80}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </label>
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block space-y-1 text-sm">
+                  Gênero
+                  <Input
+                    className="min-h-10 min-w-0 bg-background"
+                    value={gender}
+                    onChange={(e) => setGender(e.target.value)}
+                  />
+                </label>
+                <label className="block space-y-1 text-sm">
+                  Idade
+                  <Input
+                    className="min-h-10 min-w-0 bg-background"
+                    type="number"
+                    min={1}
+                    max={120}
+                    value={age}
+                    onChange={(e) => setAge(e.target.value)}
+                  />
+                </label>
+              </div>
+            </section>
+            <section className="editorial-form-section space-y-3">
+              <h2 className="editorial-form-title">
+                <BookOpen className="size-5 text-primary" /> Personalidade e preferências
+              </h2>
+              <label className="block space-y-1 text-sm">
+                Função, personalidade e relação com o personagem
+                <Textarea
+                  className="bg-background"
+                  rows={5}
+                  maxLength={6000}
+                  value={roleDescription}
+                  onChange={(e) => setRoleDescription(e.target.value)}
+                />
+              </label>
+              <label className="block space-y-1 text-sm">
+                Gostos
+                <Textarea
+                  className="bg-background"
+                  rows={3}
+                  value={likes}
+                  onChange={(e) => setLikes(e.target.value)}
+                />
+              </label>
+              <label className="block space-y-1 text-sm">
+                Não gosta
+                <Textarea
+                  className="bg-background"
+                  rows={3}
+                  value={dislikes}
+                  onChange={(e) => setDislikes(e.target.value)}
+                />
+              </label>
+              <label className="block space-y-1 text-sm">
+                Limites e restrições
+                <Textarea
+                  className="bg-background"
+                  rows={4}
+                  value={boundaries}
+                  onChange={(e) => setBoundaries(e.target.value)}
+                />
+              </label>
+            </section>
+            <label className="flex items-center justify-between gap-3 rounded-lg border border-primary/35 bg-card p-3 text-sm">
+              <span>Usar como padrão nos novos chats</span>
+              <Switch checked={isDefault} onCheckedChange={setIsDefault} />
             </label>
           </div>
-          <label className="space-y-1 text-sm">
-            Função, personalidade e relação com o personagem
-            <Textarea
-              rows={5}
-              maxLength={6000}
-              value={roleDescription}
-              onChange={(e) => setRoleDescription(e.target.value)}
-            />
-          </label>
-          <label className="space-y-1 text-sm">
-            Gostos
-            <Textarea rows={3} value={likes} onChange={(e) => setLikes(e.target.value)} />
-          </label>
-          <label className="space-y-1 text-sm">
-            Não gosta
-            <Textarea rows={3} value={dislikes} onChange={(e) => setDislikes(e.target.value)} />
-          </label>
-          <label className="space-y-1 text-sm">
-            Limites e restrições
-            <Textarea rows={4} value={boundaries} onChange={(e) => setBoundaries(e.target.value)} />
-          </label>
-          <label className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm">
-            <span>Usar como padrão nos novos chats</span>
-            <Switch checked={isDefault} onCheckedChange={setIsDefault} />
-          </label>
-          <Button
-            className="editorial-action"
-            disabled={saving || !name.trim()}
-            onClick={() => void save()}
-          >
-            {saving ? "Salvando..." : "Salvar persona"}
-          </Button>
+          <div className="editorial-dossier-footer space-y-2">
+            {formError && (
+              <EditorialNotice tone="error" className="max-h-24 overflow-y-auto">
+                {formError}
+              </EditorialNotice>
+            )}
+            <div className="flex gap-2">
+              <Button
+                variant="outline"
+                disabled={saving}
+                onClick={() => {
+                  setOpen(false);
+                  setPhotoFile(null);
+                  setPhotoPreview(null);
+                }}
+              >
+                Cancelar
+              </Button>
+              <Button
+                className="editorial-action flex-1"
+                disabled={saving || !name.trim()}
+                onClick={() => void save()}
+              >
+                {saving ? (
+                  <LoaderCircle className="size-4 motion-safe:animate-spin" />
+                ) : (
+                  <Save className="size-4" />
+                )}
+                {saving ? "Salvando..." : "Salvar persona"}
+              </Button>
+            </div>
+          </div>
         </DialogContent>
       </Dialog>
     </div>

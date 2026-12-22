@@ -6,6 +6,7 @@ import {
   useNavigate,
   useRouterState,
 } from "@tanstack/react-router";
+import { EditorialLoading } from "@/components/editorial-feedback";
 import { Button } from "@/components/ui/button";
 import {
   Home,
@@ -78,8 +79,10 @@ function Layout() {
   }
   if (blocked)
     return (
-      <main role="status" className="p-6">
-        Encerrando a sessão…
+      <main className="editorial-landscape min-h-dvh p-6">
+        <div className="mx-auto max-w-md">
+          <EditorialLoading>Encerrando a sessão…</EditorialLoading>
+        </div>
       </main>
     );
   const active = (to: string) =>
@@ -157,7 +160,9 @@ function Layout() {
         <div
           className={`flex min-h-0 min-w-0 flex-1 flex-col ${isChat ? "pt-[env(safe-area-inset-top)] md:pt-0" : ""}`}
         >
-          <div className={`min-h-0 flex-1 ${isChat ? "overflow-hidden" : "overflow-y-auto"}`}>
+          <div
+            className={`min-h-0 flex-1 ${isChat ? "overflow-hidden" : "editorial-scroll overflow-y-auto"}`}
+          >
             <Outlet />
           </div>
         </div>

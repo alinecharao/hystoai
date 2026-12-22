@@ -1,3 +1,4 @@
+import { EditorialNotice } from "@/components/editorial-feedback";
 import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import {
@@ -260,9 +261,9 @@ function LibraryPage() {
           </div>
         )}
         {error && (
-          <p role="alert" className="mt-4 text-sm text-destructive">
+          <EditorialNotice tone="error" className="mt-4">
             {error}
-          </p>
+          </EditorialNotice>
         )}
 
         <div className="mt-8 flex flex-wrap items-center justify-between gap-3">

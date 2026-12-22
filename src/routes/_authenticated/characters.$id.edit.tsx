@@ -43,7 +43,6 @@ function EditCharacter() {
           initial={data}
           submitLabel="Salvar"
           userId={user.id}
-
           onSubmit={async (v) => {
             const { error } = await supabase
               .from("characters")

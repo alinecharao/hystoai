@@ -1,3 +1,4 @@
+import { EditorialLoading } from "@/components/editorial-feedback";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { BookOpen, MessageCircleMore, Play } from "lucide-react";
@@ -115,11 +116,7 @@ export function ChatRail({
         {items.slice(0, limit).map((item) => (
           <EditorialStoryLink key={item.id} item={item} />
         ))}
-        {loading && !items.length && (
-          <p role="status" className="text-sm text-muted-foreground">
-            Carregando histórias…
-          </p>
-        )}
+        {loading && !items.length && <EditorialLoading>Carregando histórias…</EditorialLoading>}
         {error && (
           <button
             type="button"

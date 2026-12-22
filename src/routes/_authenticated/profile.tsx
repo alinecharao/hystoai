@@ -1,3 +1,4 @@
+import { EditorialNotice } from "@/components/editorial-feedback";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { CircleUserRound, Download, Upload, UserRound, ShieldCheck } from "lucide-react";
 import { useState } from "react";
@@ -180,11 +181,7 @@ function ProfilePage() {
               </div>
             )}
           </div>
-          {status && (
-            <p role="status" className="rounded-lg border border-border bg-card p-3 text-sm">
-              {status}
-            </p>
-          )}
+          {status && <EditorialNotice>{status}</EditorialNotice>}
         </section>
       </div>
     </main>
