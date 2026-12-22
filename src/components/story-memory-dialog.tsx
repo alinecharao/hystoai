@@ -162,15 +162,15 @@ export function StoryMemoryDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[85dvh] w-[calc(100%-2rem)] max-w-xl flex-col overflow-hidden">
-        <DialogTitle className="flex items-center gap-2">
+      <DialogContent className="editorial-profile-dialog editorial-aux-dialog flex max-h-[90dvh] w-[calc(100%_-_1.25rem)] max-w-xl flex-col overflow-hidden rounded-xl">
+        <DialogTitle className="flex items-center gap-2 pr-12 font-display text-2xl">
           <Brain className="size-5" /> Memória da história
         </DialogTitle>
         <DialogDescription>
           Escolha os fatos que merecem ser lembrados. As notas manuais são salvas sem usar IA;
           resumos automáticos são opcionais e podem consumir créditos.
         </DialogDescription>
-        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto py-2">
+        <div className="editorial-scroll min-h-0 flex-1 space-y-3 overflow-y-auto py-2">
           <CuratedMemoryPanel
             open={open}
             characterId={characterId}
@@ -180,7 +180,7 @@ export function StoryMemoryDialog({
             onSelectionConsumed={onSelectionConsumed}
           />
           <div className="border-t border-border/60 pt-3">
-            <h3 className="mb-2 text-sm font-semibold">Resumo automático (opcional, usa IA)</h3>
+            <h3 className="mb-2 font-display text-lg">Resumo automático (opcional, usa IA)</h3>
             {isPending && <p className="text-sm text-muted-foreground">Carregando memória...</p>}
             {error && (
               <p className="text-sm text-destructive">
@@ -234,11 +234,12 @@ export function StoryMemoryDialog({
             )}
           </div>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border pt-3">
           {needsBootstrap && (
             <Button
               type="button"
               size="sm"
+              className="editorial-action"
               disabled={creating || isFetching || latestSavedRole !== "assistant"}
               onClick={() => void generateMemory()}
             >

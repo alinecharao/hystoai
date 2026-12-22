@@ -479,3 +479,31 @@
   border-color: var(--primary);
   outline-color: var(--primary);
 }
+
+/* Auxiliary surfaces reuse the approved dossier frame without the portrait layout. */
+.editorial-aux-dialog,
+.editorial-scroll {
+  color-scheme: dark;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+.editorial-aux-dialog::-webkit-scrollbar,
+.editorial-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+.editorial-aux-dialog::-webkit-scrollbar-thumb,
+.editorial-scroll::-webkit-scrollbar-thumb {
+  border-radius: 99px;
+  background: var(--border);
+}
+.editorial-story-emblem {
+  display: grid;
+  flex-shrink: 0;
+  width: 3.25rem;
+  height: 3.75rem;
+  place-items: center;
+  border: 1px solid color-mix(in oklch, var(--editorial-gold) 60%, transparent);
+  border-radius: 0.35rem;
+  background: linear-gradient(145deg, var(--secondary), var(--background));
+  color: var(--editorial-gold);
+}

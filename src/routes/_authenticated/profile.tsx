@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { CircleUserRound } from "lucide-react";
+import { CircleUserRound, Download, Upload, UserRound, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -93,74 +93,100 @@ function ProfilePage() {
     }
   }
   return (
-    <main className="mx-auto max-w-3xl space-y-6 px-4 py-7 sm:px-6">
-      <div>
-        <h1 className="font-display text-3xl">Perfil</h1>
-        <p className="text-sm text-muted-foreground">Informações da sua conta Hysto.</p>
-      </div>
-      <Button asChild variant="outline" className="md:hidden">
-        <Link to="/personas">Minhas personas</Link>
-      </Button>
-      <section className="rounded-xl border bg-card p-6">
-        <CircleUserRound className="mb-4 size-9 text-primary" />
-        <p className="text-xs text-muted-foreground">E-mail</p>
-        <p className="break-all font-medium">{user.email || "Não informado"}</p>
-        <p className="mt-5 text-xs text-muted-foreground">Conta</p>
-        <p className="text-sm">Autenticada</p>
-      </section>
-      <section className="space-y-4 rounded-xl border bg-card p-6">
-        <h2 className="font-display text-xl">Backup da conta</h2>
-        <p className="text-sm text-muted-foreground">
-          Exporte personagens, personas, histórias, versões, memória e preferências do navegador em
-          JSON. Fotos e outras mídias não são incluídas. O arquivo contém conteúdo pessoal.
-        </p>
-        <Button disabled={busy} onClick={() => void exportBackup()}>
-          Exportar backup
+    <main className="editorial-landscape min-h-full">
+      <div className="mx-auto max-w-4xl space-y-6 px-4 py-7 sm:px-8 sm:py-10">
+        <div>
+          <h1 className="editorial-heading text-4xl sm:text-5xl">Perfil</h1>
+          <p className="text-sm text-muted-foreground">Informações da sua conta Hysto.</p>
+        </div>
+        <Button asChild variant="outline" className="md:hidden">
+          <Link to="/personas">
+            <UserRound className="size-4" /> Minhas personas
+          </Link>
         </Button>
-        <div className="space-y-2 border-t pt-4">
-          <h3 className="font-medium">Restaurar como cópias</h3>
-          <p className="text-sm text-muted-foreground">
-            Nenhum conteúdo existente será substituído. Até 10 MB por arquivo.
-          </p>
-          {!restoreEnabled && (
+        <section className="editorial-frame flex flex-wrap items-center gap-4 bg-card p-5 sm:p-6">
+          <div className="grid size-16 shrink-0 place-items-center rounded-full border border-primary/40 bg-secondary/60 text-primary">
+            <CircleUserRound className="size-9" aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <h2 className="font-display text-2xl">Minha conta</h2>
+            <p className="mt-1 text-xs text-muted-foreground">E-mail</p>
+            <p className="break-all font-medium">{user.email || "Não informado"}</p>
+          </div>
+          <span className="inline-flex items-center gap-2 rounded-full border border-primary/40 px-3 py-1.5 text-xs text-primary">
+            <ShieldCheck className="size-4" aria-hidden="true" /> Autenticada
+          </span>
+        </section>
+        <section className="space-y-4">
+          <h2 className="editorial-heading text-2xl sm:text-3xl">Backup da conta</h2>
+          <div className="editorial-frame space-y-4 bg-card p-5 sm:p-6">
+            <h3 className="flex items-center gap-2 font-display text-xl">
+              <Download className="size-5 text-primary" aria-hidden="true" /> Exportar backup
+            </h3>
             <p className="text-sm text-muted-foreground">
-              A restauração estará disponível com as histórias independentes habilitadas.
+              Exporte personagens, personas, histórias, versões, memória e preferências do navegador
+              em JSON. Fotos e outras mídias não são incluídas. O arquivo contém conteúdo pessoal.
+            </p>
+            <Button
+              className="editorial-action"
+              disabled={busy}
+              onClick={() => void exportBackup()}
+            >
+              Exportar backup
+            </Button>
+          </div>
+          <div className="editorial-frame space-y-3 bg-card p-5 sm:p-6">
+            <h3 className="flex items-center gap-2 font-display text-xl">
+              <Upload className="size-5 text-primary" aria-hidden="true" /> Restaurar como cópias
+            </h3>
+            <p className="text-sm text-muted-foreground">
+              Nenhum conteúdo existente será substituído. Até 10 MB por arquivo.
+            </p>
+            {!restoreEnabled && (
+              <p className="text-sm text-muted-foreground">
+                A restauração estará disponível com as histórias independentes habilitadas.
+              </p>
+            )}
+            <input
+              aria-label="Selecionar backup da conta"
+              className="block w-full min-w-0 rounded-lg border border-input bg-background p-2 text-xs text-muted-foreground file:mr-3 file:rounded-md file:border file:border-border file:bg-card file:px-3 file:py-2 file:text-foreground disabled:opacity-50"
+              type="file"
+              accept=".json,application/json"
+              disabled={busy || !restoreEnabled}
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = "";
+                if (f) void selectFile(f);
+              }}
+            />
+            {pending && (
+              <div className="space-y-2">
+                <p className="text-sm">
+                  {pending.backup.characters.length} personagens, {pending.backup.personas.length}{" "}
+                  personas, {pending.backup.stories.length} histórias.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    className="editorial-action"
+                    disabled={busy}
+                    onClick={() => void restoreBackup()}
+                  >
+                    Confirmar restauração
+                  </Button>
+                  <Button variant="outline" disabled={busy} onClick={() => setPending(null)}>
+                    Cancelar
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+          {status && (
+            <p role="status" className="rounded-lg border border-border bg-card p-3 text-sm">
+              {status}
             </p>
           )}
-          <input
-            aria-label="Selecionar backup da conta"
-            type="file"
-            accept=".json,application/json"
-            disabled={busy || !restoreEnabled}
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              e.target.value = "";
-              if (f) void selectFile(f);
-            }}
-          />
-          {pending && (
-            <div className="space-y-2">
-              <p className="text-sm">
-                {pending.backup.characters.length} personagens, {pending.backup.personas.length}{" "}
-                personas, {pending.backup.stories.length} histórias.
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <Button disabled={busy} onClick={() => void restoreBackup()}>
-                  Confirmar restauração
-                </Button>
-                <Button variant="outline" disabled={busy} onClick={() => setPending(null)}>
-                  Cancelar
-                </Button>
-              </div>
-            </div>
-          )}
-        </div>
-        {status && (
-          <p role="status" className="text-sm">
-            {status}
-          </p>
-        )}
-      </section>
+        </section>
+      </div>
     </main>
   );
 }

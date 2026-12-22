@@ -132,8 +132,8 @@ export function VisualCaptureDialog({
         if (!busy) onOpenChange(next);
       }}
     >
-      <DialogContent className="max-h-[92dvh] w-[calc(100%-1.25rem)] max-w-xl overflow-y-auto rounded-2xl border-border bg-background px-5 py-6 sm:px-6">
-        <DialogTitle className="flex items-center gap-2 text-xl">
+      <DialogContent className="editorial-profile-dialog editorial-aux-dialog max-h-[92dvh] w-[calc(100%_-_1.25rem)] max-w-xl overflow-y-auto rounded-xl bg-background px-5 py-6 sm:px-6">
+        <DialogTitle className="flex items-center gap-2 pr-12 font-display text-2xl">
           {type === "image" ? (
             <ImageIcon className="size-5 text-primary" />
           ) : (
@@ -218,11 +218,16 @@ export function VisualCaptureDialog({
             </Button>
           </div>
         )}
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-3">
           <Button type="button" variant="ghost" onClick={() => onOpenChange(false)} disabled={busy}>
             <X className="size-4" /> Fechar
           </Button>
-          <Button type="button" onClick={() => void generate()} disabled={!canGenerate}>
+          <Button
+            className="editorial-action"
+            type="button"
+            onClick={() => void generate()}
+            disabled={!canGenerate}
+          >
             <Sparkles className="size-4" />
             {type === "video"
               ? "Geração de vídeo indisponível"

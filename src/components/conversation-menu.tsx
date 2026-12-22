@@ -77,12 +77,12 @@ function OptionRow({
   children: ReactNode;
 }) {
   return (
-    <div className="flex min-h-16 flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-3 sm:flex-nowrap sm:px-5">
+    <div className="flex min-h-16 flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 py-3 sm:flex-nowrap sm:px-5">
       <div className="min-w-0 flex-1">
         <p className="text-sm font-medium text-foreground">{label}</p>
         {description && <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>}
       </div>
-      <div className="min-w-0 shrink-0">{children}</div>
+      <div className="min-w-0 max-w-full shrink-0">{children}</div>
     </div>
   );
 }
@@ -165,25 +165,22 @@ export function ConversationMenu(props: Props) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[92dvh] w-[calc(100%-1.25rem)] max-w-xl gap-0 overflow-y-auto rounded-3xl border-border/60 bg-background p-0 shadow-2xl sm:w-[calc(100%-2rem)]">
-        <div className="relative overflow-hidden px-5 pb-4 pt-6 sm:px-7 sm:pt-7">
-          <div
-            className="pointer-events-none absolute -right-12 -top-24 size-64 rounded-full bg-primary/15 blur-3xl"
-            aria-hidden="true"
-          />
-          <DialogTitle className="relative pr-8 text-2xl font-bold tracking-tight sm:text-3xl">
-            Guie a sua história
+      <DialogContent className="editorial-profile-dialog editorial-aux-dialog max-h-[92dvh] w-[calc(100%_-_1.25rem)] max-w-xl gap-0 overflow-y-auto rounded-xl bg-background p-0">
+        <div className="editorial-landscape relative overflow-hidden px-5 pb-4 pt-6 sm:px-7 sm:pt-7">
+          <DialogTitle className="relative pr-12 font-display text-2xl leading-tight sm:text-3xl">
+            {tab === "settings" ? "Configurações" : "Guie a sua história"}
           </DialogTitle>
           <DialogDescription className="relative mt-2 text-sm">
             Escolha como conduzir a narrativa ou ajuste as preferências da conversa.
           </DialogDescription>
 
-          <div className="relative mt-5 flex items-center gap-3 rounded-2xl border border-border bg-secondary/30 p-3">
+          <div className="relative mt-5 flex items-center gap-3 rounded-xl border border-primary/35 bg-background/90 p-3">
             {portraitSrc ? (
               <img
                 src={portraitSrc}
                 alt=""
-                className="size-12 shrink-0 rounded-full border border-border object-cover"
+                referrerPolicy="no-referrer"
+                className="size-12 shrink-0 rounded-lg border border-input object-cover object-[center_12%]"
               />
             ) : (
               <span
@@ -194,7 +191,7 @@ export function ConversationMenu(props: Props) {
               </span>
             )}
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold">{character.name}</p>
+              <p className="truncate font-display text-lg">{character.name}</p>
               <p className="mt-0.5 truncate text-xs text-muted-foreground">
                 Persona: {selectedPersona?.name ?? "Sem persona"}
               </p>
@@ -259,8 +256,8 @@ export function ConversationMenu(props: Props) {
             aria-labelledby="hysto-guide-tab"
             className="space-y-3 px-5 pb-7 pt-6 sm:px-7"
           >
-            <h3 className="text-sm font-semibold text-muted-foreground">Comandos rápidos</h3>
-            <div className="overflow-hidden rounded-2xl border border-border bg-secondary/20">
+            <h3 className="editorial-heading text-xl">Comandos rápidos</h3>
+            <div className="overflow-hidden rounded-lg border border-border bg-card/75">
               {SCENE_COMMANDS.map((command) => (
                 <button
                   key={command.id}
@@ -287,8 +284,8 @@ export function ConversationMenu(props: Props) {
             className="space-y-5 px-5 pb-7 pt-6 sm:px-7"
           >
             <div>
-              <h3 className="mb-3 text-sm font-semibold text-muted-foreground">Bate-papo</h3>
-              <div className="divide-y divide-border/50 overflow-hidden rounded-2xl border border-border bg-secondary/20">
+              <h3 className="editorial-heading mb-3 text-xl">Bate-papo</h3>
+              <div className="divide-y divide-border/50 overflow-hidden rounded-lg border border-border bg-card/75">
                 <OptionRow label="Modelo de IA" description="Provedor das próximas respostas">
                   <Select value={aiProvider} onValueChange={onProviderChange} disabled={busy}>
                     <SelectTrigger
@@ -398,8 +395,8 @@ export function ConversationMenu(props: Props) {
             </div>
 
             <div>
-              <h3 className="mb-3 text-sm font-semibold text-muted-foreground">Captura visual</h3>
-              <div className="divide-y divide-border/50 overflow-hidden rounded-2xl border border-border bg-secondary/20">
+              <h3 className="editorial-heading mb-3 text-xl">Captura visual</h3>
+              <div className="divide-y divide-border/50 overflow-hidden rounded-lg border border-border bg-card/75">
                 <OptionRow
                   label="Sugestões de cenas"
                   description="Nunca geram imagens ou vídeos automaticamente"
@@ -444,10 +441,8 @@ export function ConversationMenu(props: Props) {
             </div>
 
             <div>
-              <h3 className="mb-3 text-sm font-semibold text-muted-foreground">
-                Memória e personagem
-              </h3>
-              <div className="overflow-hidden rounded-2xl border border-border bg-secondary/20">
+              <h3 className="editorial-heading mb-3 text-xl">Memória e personagem</h3>
+              <div className="overflow-hidden rounded-lg border border-border bg-card/75">
                 <SettingsAction
                   label="Memória da história"
                   icon={Brain}
@@ -469,10 +464,8 @@ export function ConversationMenu(props: Props) {
             </div>
 
             <div>
-              <h3 className="mb-3 text-sm font-semibold text-muted-foreground">
-                Histórico e backup
-              </h3>
-              <div className="overflow-hidden rounded-2xl border border-border bg-secondary/20">
+              <h3 className="editorial-heading mb-3 text-xl">Histórico e backup</h3>
+              <div className="overflow-hidden rounded-lg border border-border bg-card/75">
                 <SettingsAction
                   label="Mensagens desde o início"
                   icon={History}

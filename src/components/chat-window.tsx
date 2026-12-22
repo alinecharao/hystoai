@@ -1122,8 +1122,8 @@ export function ChatWindow({
           if (!open) setVersionViewerMessageId(null);
         }}
       >
-        <DialogContent className="max-h-[85dvh] overflow-y-auto">
-          <DialogTitle>Versões da resposta</DialogTitle>
+        <DialogContent className="editorial-profile-dialog editorial-aux-dialog max-h-[90dvh] w-[calc(100%_-_1.25rem)] overflow-y-auto rounded-xl">
+          <DialogTitle className="pr-12 font-display text-2xl">Versões da resposta</DialogTitle>
           <DialogDescription>
             Versões antigas estão disponíveis para consulta. A continuidade permanece vinculada à
             versão escolhida quando a conversa avançou.
@@ -1163,8 +1163,10 @@ export function ChatWindow({
           if (!open) historyRequestIdRef.current += 1;
         }}
       >
-        <DialogContent className="flex h-[85dvh] max-h-[760px] w-[calc(100%-2rem)] max-w-2xl flex-col overflow-hidden">
-          <DialogTitle>Histórico desde o início</DialogTitle>
+        <DialogContent className="editorial-profile-dialog editorial-aux-dialog flex h-[85dvh] max-h-[760px] w-[calc(100%_-_1.25rem)] max-w-2xl flex-col overflow-hidden rounded-xl">
+          <DialogTitle className="pr-12 font-display text-2xl">
+            Histórico desde o início
+          </DialogTitle>
           <DialogDescription>
             Consulte ou busque mensagens em todo o histórico desta conversa, inclusive a versão
             selecionada de cada resposta.
@@ -1205,7 +1207,7 @@ export function ChatWindow({
           </form>
           <div
             ref={historyScrollRef}
-            className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain py-2"
+            className="editorial-scroll min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain py-2"
           >
             {historyLoading && (
               <p className="text-sm text-muted-foreground">Carregando mensagens...</p>
@@ -1283,8 +1285,10 @@ export function ChatWindow({
         responseVersionsEnabled={responseVersionsEnabled}
       />
       <Dialog open={personaDialog} onOpenChange={setPersonaDialog}>
-        <DialogContent className="max-h-[85dvh] overflow-y-auto">
-          <DialogTitle>{editingPersonaId ? "Editar persona" : "Criar persona"}</DialogTitle>
+        <DialogContent className="editorial-profile-dialog editorial-aux-dialog max-h-[90dvh] w-[calc(100%_-_1.25rem)] overflow-y-auto rounded-xl">
+          <DialogTitle className="pr-12 font-display text-2xl">
+            {editingPersonaId ? "Editar persona" : "Criar persona"}
+          </DialogTitle>
           <DialogDescription>
             Descreva sua protagonista. A IA não poderá controlar as ações dela.
           </DialogDescription>
@@ -1321,6 +1325,7 @@ export function ChatWindow({
               <span />
             )}
             <Button
+              className="editorial-action"
               disabled={!personaName.trim() || personaSaving}
               onClick={() => void savePersona()}
             >
