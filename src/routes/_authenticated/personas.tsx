@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import { DossierPortrait, DossierRule, DossierSection } from "@/components/editorial-dossier";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
@@ -271,26 +272,24 @@ function PersonasPage() {
         }}
       >
         {detail && (
-          <DialogContent className="editorial-profile-dialog flex max-h-[94dvh] w-[calc(100%_-_1rem)] max-w-lg flex-col gap-0 overflow-hidden rounded-xl p-0">
-            <div className="min-h-0 overflow-y-auto overscroll-contain">
-              <div className="editorial-profile-cover relative aspect-[4/3] max-h-[36dvh]">
-                <PersonaPortrait value={detail.photo_url} />
-                <div className="editorial-profile-shade" />
-                <div className="absolute inset-x-0 bottom-0 px-5 pb-4">
-                  <DialogTitle className="editorial-heading break-words font-display text-3xl leading-tight sm:text-4xl">
-                    {detail.name}
-                  </DialogTitle>
-                  <DialogDescription className="mt-2 flex flex-wrap items-center gap-2 text-foreground/85">
-                    {[detail.age ? `${detail.age} anos` : "", detail.gender]
-                      .filter(Boolean)
-                      .join(" · ")}
-                    {detail.is_default && (
-                      <span className="flex items-center gap-1 rounded-full border border-primary/60 bg-background/70 px-2 py-1 text-xs text-primary">
-                        <Check className="size-3" /> Persona padrão
-                      </span>
-                    )}
-                  </DialogDescription>
-                </div>
+          <DialogContent className="editorial-profile-dialog editorial-dossier flex w-[calc(100%_-_1.5rem)] max-w-lg flex-col gap-0 overflow-hidden rounded-xl p-0">
+            <div className="editorial-dossier-scroll">
+              <PersonaDossierPortrait value={detail.photo_url} />
+              <div className="editorial-dossier-heading">
+                <DialogTitle className="break-words font-display text-3xl leading-tight sm:text-4xl">
+                  {detail.name}
+                </DialogTitle>
+                <DossierRule />
+                <DialogDescription className="flex flex-wrap items-center gap-2 pb-3 text-foreground/85">
+                  {[detail.age ? `${detail.age} anos` : "", detail.gender]
+                    .filter(Boolean)
+                    .join(" · ") || "Perfil da persona"}
+                  {detail.is_default && (
+                    <span className="flex items-center gap-1 rounded-full border border-primary/60 bg-background/70 px-2 py-1 text-xs text-primary">
+                      <Check className="size-3" /> Persona padrão
+                    </span>
+                  )}
+                </DialogDescription>
               </div>
               <div className="space-y-0 px-5">
                 {[
@@ -303,19 +302,11 @@ function PersonasPage() {
                   { icon: CircleX, label: "Não gosta", value: detail.dislikes },
                   { icon: ShieldCheck, label: "Limites e restrições", value: detail.boundaries },
                 ].map(({ icon: Icon, label, value }) => (
-                  <section key={label} className="flex gap-3 border-t border-border/80 py-4">
-                    <Icon className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
-                    <div className="min-w-0 flex-1">
-                      <h3 className="font-display text-lg">{label}</h3>
-                      <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground">
-                        {value || "Não informado."}
-                      </p>
-                    </div>
-                  </section>
+                  <DossierSection key={label} icon={Icon} label={label} value={value} />
                 ))}
               </div>
             </div>
-            <div className="shrink-0 border-t border-border bg-card px-4 py-4">
+            <div className="editorial-dossier-footer">
               <Button className="editorial-action w-full" onClick={() => edit(detail)}>
                 <Pencil className="size-4" /> Editar persona
               </Button>
@@ -460,5 +451,15 @@ function PersonaPortrait({ value }: { value: string }) {
     <div className="grid size-full place-items-center bg-secondary">
       <UserRound className="size-20 text-muted-foreground/60" aria-hidden="true" />
     </div>
+  );
+}
+
+function PersonaDossierPortrait({ value }: { value: string }) {
+  const src = usePrivatePortrait(value, "persona-photos");
+  return (
+    <DossierPortrait
+      src={src}
+      fallback={<UserRound className="size-20 text-muted-foreground/60" aria-hidden="true" />}
+    />
   );
 }

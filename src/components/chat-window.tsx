@@ -46,6 +46,7 @@ import { StoryMemoryDialog } from "@/components/story-memory-dialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { ConversationMenu, type ConversationMenuTab } from "@/components/conversation-menu";
+import { DossierPortrait, DossierRule, DossierSection } from "@/components/editorial-dossier";
 import { parseSupportingCastMode } from "@/lib/supporting-cast";
 import { VisualCaptureDialog, VisualMomentCard } from "@/components/visual-capture-dialog";
 import { shouldSuggestVisual, type VisualAnchor, type VisualType } from "@/lib/visual-capture";
@@ -2069,34 +2070,21 @@ function CharacterDialog({
   const image = useCharacterImage(character);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="editorial-profile-dialog flex max-h-[94dvh] w-[calc(100%_-_1rem)] max-w-lg flex-col gap-0 overflow-hidden rounded-xl p-0">
-        <div className="min-h-0 overflow-y-auto overscroll-contain">
-          <div className="editorial-profile-cover relative aspect-[4/3] max-h-[38dvh]">
-            {image ? (
-              <img
-                referrerPolicy="no-referrer"
-                src={image}
-                alt=""
-                className="size-full object-cover object-top"
-              />
-            ) : (
-              <div className="grid size-full place-items-center bg-secondary text-8xl">
-                {character.avatar}
-              </div>
-            )}
-            <div className="editorial-profile-shade" />
-            <div className="absolute inset-x-0 bottom-0 px-5 pb-4">
-              <DialogTitle className="editorial-heading break-words font-display text-3xl leading-tight sm:text-4xl">
-                {character.name}
-              </DialogTitle>
-              <DialogDescription className="sr-only">
-                Cartão e preferências de {character.name}
-              </DialogDescription>
-            </div>
+      <DialogContent className="editorial-profile-dialog editorial-dossier flex w-[calc(100%_-_1.5rem)] max-w-lg flex-col gap-0 overflow-hidden rounded-xl p-0">
+        <div className="editorial-dossier-scroll">
+          <DossierPortrait src={image} fallback={character.avatar} />
+          <div className="editorial-dossier-heading">
+            <DialogTitle className="break-words font-display text-3xl leading-tight sm:text-4xl">
+              {character.name}
+            </DialogTitle>
+            <DossierRule />
+            <DialogDescription className="sr-only">
+              Cartão e preferências de {character.name}
+            </DialogDescription>
           </div>
           <div className="space-y-0 px-5">
             {(character.gender || character.tags.length > 0) && (
-              <div className="flex flex-wrap gap-2 border-b border-border/80 pb-4 pt-2">
+              <div className="flex flex-wrap gap-2 pb-4 pt-1">
                 {[character.gender, ...character.tags].filter(Boolean).map((tag, index) => (
                   <span
                     key={`${tag}-${index}`}
@@ -2113,17 +2101,9 @@ function CharacterDialog({
             ]
               .filter(({ value }) => Boolean(value))
               .map(({ icon: Icon, label, value }) => (
-                <section key={label} className="flex gap-3 border-b border-border/80 py-4">
-                  <Icon className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
-                  <div className="min-w-0 flex-1">
-                    <h3 className="font-display text-lg">{label}</h3>
-                    <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground">
-                      {value}
-                    </p>
-                  </div>
-                </section>
+                <DossierSection key={label} icon={Icon} label={label} value={value} />
               ))}
-            <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 py-4">
+            <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 border-t border-border/80 py-4">
               <Brain className="size-5 shrink-0 text-primary" />
               <div className="min-w-0">
                 <p className="font-display text-lg leading-tight">Pensamentos do personagem</p>
@@ -2137,7 +2117,7 @@ function CharacterDialog({
             </div>
           </div>
         </div>
-        <div className="shrink-0 border-t border-border bg-card px-4 py-4">
+        <div className="editorial-dossier-footer">
           <Button
             type="button"
             size="lg"

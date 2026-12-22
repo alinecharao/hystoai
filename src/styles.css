@@ -296,3 +296,186 @@
   inset: 0;
   background: linear-gradient(to top, var(--card) 2%, rgb(10 23 34 / 78%) 20%, transparent 72%);
 }
+
+/* The dossier has independent, definite portrait dimensions. An aspect-ratio
+   plus max-height on the old auto-width cover could make it narrower than the card. */
+.editorial-dossier {
+  max-height: min(91dvh, 54rem);
+  background: var(--background);
+  color-scheme: dark;
+  isolation: isolate;
+  border-radius: 0.85rem;
+  border-color: var(--editorial-gold);
+  --dossier-gold: color-mix(in oklch, var(--editorial-gold) 80%, transparent);
+}
+.editorial-dossier::before,
+.editorial-dossier::after {
+  content: "";
+  position: absolute;
+  z-index: 3;
+  inset: 4px;
+  pointer-events: none;
+  border-radius: 0.65rem;
+}
+.editorial-dossier::before {
+  border: 1px solid color-mix(in oklch, var(--editorial-gold) 45%, transparent);
+}
+.editorial-dossier::after {
+  background:
+    radial-gradient(ellipse at top left, transparent 49%, var(--dossier-gold) 51%, transparent 55%)
+      left top,
+    radial-gradient(ellipse at top right, transparent 49%, var(--dossier-gold) 51%, transparent 55%)
+      right top,
+    radial-gradient(
+        ellipse at bottom left,
+        transparent 49%,
+        var(--dossier-gold) 51%,
+        transparent 55%
+      )
+      left bottom,
+    radial-gradient(
+        ellipse at bottom right,
+        transparent 49%,
+        var(--dossier-gold) 51%,
+        transparent 55%
+      )
+      right bottom;
+  background-size: 25px 25px;
+  background-repeat: no-repeat;
+}
+.editorial-dossier-scroll {
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+.editorial-dossier-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+.editorial-dossier-scroll::-webkit-scrollbar-thumb {
+  border-radius: 99px;
+  background-color: var(--border);
+}
+.editorial-dossier-portrait {
+  position: relative;
+  width: 100%;
+  height: clamp(13rem, 32dvh, 19rem);
+  overflow: hidden;
+  background: var(--secondary);
+}
+.editorial-dossier-backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  filter: blur(22px) brightness(0.62);
+  transform: scale(1.12);
+}
+.editorial-dossier-image-wrap {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.editorial-dossier-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 48%;
+}
+.editorial-dossier-portrait[data-vertical="true"] .editorial-dossier-image {
+  object-position: center 5%;
+}
+.editorial-dossier-portrait-whole .editorial-dossier-image {
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  mask-image: linear-gradient(to right, transparent 0%, black 7%, black 93%, transparent 100%);
+}
+.editorial-dossier-fade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(to top, var(--background), transparent 23%);
+}
+.editorial-dossier-heading {
+  position: relative;
+  margin-top: -0.85rem;
+  padding: 0 1.25rem 0.35rem;
+}
+.editorial-dossier-rule {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: min(11rem, 55%);
+  margin: 0.45rem 0 0.65rem;
+  color: var(--primary);
+  font-size: 0.8rem;
+}
+.editorial-dossier-rule::before,
+.editorial-dossier-rule::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(to right, transparent, var(--primary));
+}
+.editorial-dossier-rule::after {
+  transform: scaleX(-1);
+}
+.editorial-dossier-section {
+  display: flex;
+  gap: 0.75rem;
+  padding: 0.65rem 0;
+  border-top: 1px solid color-mix(in oklch, var(--border) 85%, transparent);
+}
+.editorial-dossier-icon {
+  flex-shrink: 0;
+  width: 1.3rem;
+  height: 1.3rem;
+  margin-top: 0.2rem;
+  color: var(--foreground);
+}
+.editorial-dossier-footer {
+  flex-shrink: 0;
+  padding: 0.8rem 1.25rem 1rem;
+  border-top: 1px solid var(--border);
+  background: var(--background);
+}
+@media (max-width: 480px) {
+  .editorial-dossier {
+    max-height: 92dvh;
+  }
+  .editorial-dossier-portrait {
+    height: clamp(11rem, 30dvh, 16rem);
+  }
+}
+
+.editorial-dossier-fit {
+  position: absolute;
+  z-index: 1;
+  left: 1rem;
+  top: 1rem;
+  display: grid;
+  width: 2.25rem;
+  height: 2.25rem;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  color: var(--foreground);
+  background: color-mix(in oklch, var(--background) 85%, transparent);
+}
+.editorial-dossier-fit:hover,
+.editorial-dossier-fit:focus-visible {
+  border-color: var(--primary);
+  outline-color: var(--primary);
+}
