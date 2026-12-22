@@ -1,6 +1,6 @@
 import { Link, useRouteContext } from "@tanstack/react-router";
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { Compass, Plus, Search, Trash2 } from "lucide-react";
+import { Compass, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { memo, useDeferredValue, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { charactersQuery, type CharacterSummary } from "@/lib/characters";
@@ -152,6 +152,7 @@ export function Catalog({ mineOnly = false }: { mineOnly?: boolean }) {
                   key={character.id}
                   character={character}
                   editable={character.user_id === user.id}
+                  showEdit={mineOnly && character.user_id === user.id}
                 />
               ))}
             </div>
@@ -236,9 +237,11 @@ function Tab({
 const CharacterCard = memo(function CharacterCard({
   character,
   editable,
+  showEdit,
 }: {
   character: CharacterSummary;
   editable: boolean;
+  showEdit: boolean;
 }) {
   const qc = useQueryClient();
   const [deleting, setDeleting] = useState(false);
@@ -308,6 +311,21 @@ const CharacterCard = memo(function CharacterCard({
           {character.description}
         </p>
         {editable && <span className="mt-1 block text-[10px] text-primary">Criado por você</span>}
+        {showEdit && (
+          <Button
+            asChild
+            variant="outline"
+            className="pointer-events-auto relative z-10 mt-3 h-11 w-full border-primary/50 text-primary hover:border-primary hover:bg-primary/10 hover:text-primary"
+          >
+            <Link
+              to="/characters/$id/edit"
+              params={{ id: character.id }}
+              aria-label={`Editar ${character.name}`}
+            >
+              <Pencil aria-hidden="true" /> Editar
+            </Link>
+          </Button>
+        )}
       </div>
     </article>
   );
