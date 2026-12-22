@@ -1,6 +1,13 @@
+// Do not display an accidental echo of private prompt blocks, including an unfinished block during streaming.
+export function stripPrivateNarrativeBlocks(value: string): string {
+  return value
+    .replace(/<(HIDDEN_TRUTH|STORY_RULES)(?:\s+[^<>]*?)?\s*>[\s\S]*?(?:<\/\1\s*>|$)/gi, "")
+    .replace(/<\/?(?:HIDDEN_TRUTH|STORY_RULES)\s*>/gi, "");
+}
+
 // Model-facing structure tags must never be shown as narrative text.
 export function stripNarrativeControlTags(value: string): string {
-  return value
+  return stripPrivateNarrativeBlocks(value)
     .replace(
       /<\/?(?:USER_NARRATIVE|CURATED_STORY_MEMORY|USER_TEXT|DIALOGUE|MENTAL_SPEECH|MEMORY_OR_DREAM|CHARACTER_CANON|CURRENT_STORY|STORY_BACKGROUND|STYLE_EXAMPLES|USER_PERSONA|STORY_MEMORY)(?:\s+[^<>]*?)?\s*\/?>/gi,
       "",

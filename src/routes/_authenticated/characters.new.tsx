@@ -35,9 +35,15 @@ function NewCharacter() {
           submitLabel="Criar"
           userId={user.id}
           onSubmit={async (v) => {
+            const { hidden_truth, story_rules, ...character } = v;
             const { data, error } = await supabase
               .from("characters")
-              .insert({ ...v, user_id: user.id })
+              .insert({
+                ...character,
+                user_id: user.id,
+                ...(hidden_truth ? { hidden_truth } : {}),
+                ...(story_rules ? { story_rules } : {}),
+              })
               .select("id")
               .single();
             if (error) throw error;

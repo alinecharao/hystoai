@@ -158,12 +158,14 @@ export type Database = {
           description: string
           gender: string
           greeting: string
+          hidden_truth: string
           id: string
           image_url: string
           instructions: string
           name: string
           opening_scene: string
           personality: string
+          story_rules: string
           tagline: string
           tags: string[]
           user_id: string | null
@@ -176,12 +178,14 @@ export type Database = {
           description?: string
           gender?: string
           greeting?: string
+          hidden_truth?: string
           id?: string
           image_url?: string
           instructions?: string
           name: string
           opening_scene?: string
           personality?: string
+          story_rules?: string
           tagline?: string
           tags?: string[]
           user_id?: string | null
@@ -193,12 +197,14 @@ export type Database = {
           description?: string
           gender?: string
           greeting?: string
+          hidden_truth?: string
           id?: string
           image_url?: string
           instructions?: string
           name?: string
           opening_scene?: string
           personality?: string
+          story_rules?: string
           tagline?: string
           tags?: string[]
           user_id?: string | null

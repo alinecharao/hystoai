@@ -3,7 +3,8 @@ import { queryOptions } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
 
-export type Character = Database["public"]["Tables"]["characters"]["Row"];
+export type EditableCharacter = Database["public"]["Tables"]["characters"]["Row"];
+export type Character = Omit<EditableCharacter, "hidden_truth" | "story_rules">;
 export type CharacterSummary = Pick<
   Character,
   | "id"
@@ -120,9 +121,28 @@ export const characterQuery = (id: string, userId: string) =>
     queryFn: async () => {
       const { data, error } = await supabase
         .from("characters")
-        .select("*")
+        .select(
+          "id,user_id,name,avatar,image_url,gender,tags,description,opening_scene,background,created_at,greeting,instructions,personality,tagline",
+        )
         .eq("id", id)
         .or(`user_id.eq.${userId},user_id.is.null`)
+        .single();
+      if (error) throw error;
+      return data;
+    },
+  });
+
+// Only the editor fetches the private narrative fields. Separate cache from chat/cards.
+export const characterEditQuery = (id: string, userId: string) =>
+  queryOptions({
+    queryKey: ["character-edit", id, userId],
+    staleTime: 0,
+    queryFn: async (): Promise<EditableCharacter> => {
+      const { data, error } = await supabase
+        .from("characters")
+        .select("*")
+        .eq("id", id)
+        .eq("user_id", userId)
         .single();
       if (error) throw error;
       return data;

@@ -1,3 +1,5 @@
+import { buildPrivateNarrativeGuidance } from "@/lib/ai/private-narrative-guidance";
+
 /**
  * Groq on-demand accounts have much smaller practical token budgets than
  * other providers. Preserve the *entire* current user turn and every selected
@@ -63,6 +65,8 @@ export type CompactNarrativeSections = {
   persona: string;
   canon: string;
   background: string;
+  hiddenTruth?: string | null;
+  storyRules?: string | null;
   currentStory: string;
   styleExamples: string;
   curatedMemory: string;
@@ -98,10 +102,11 @@ export function buildCompactNarrativeSystem(input: CompactNarrativeSections): st
   return [
     `Você interpreta ${input.characterName} numa história interativa em português brasileiro.`,
     "A protagonista/persona do usuário pertence SOMENTE ao usuário. Nunca narre, complete ou altere ações, diálogos, pensamentos, decisões ou reações dela. Não reescreva nem resuma o turno do usuário: CONTINUE a partir do último acontecimento já concluído.",
-    "ORDEM DE VERDADE: CHARACTER_CANON define fatos permanentes; CURRENT_STORY, o histórico original e a última mensagem definem acontecimentos. Memória manual/automática é complementar e não pode contradizer a mensagem atual. STYLE_EXAMPLES contém SOMENTE estilo, nunca acontecimentos.",
+    "ORDEM DE VERDADE: CHARACTER_CANON define fatos permanentes; CURRENT_STORY, o histórico original e a última mensagem definem acontecimentos. Memória manual/automática é complementar e não pode contradizer a mensagem atual. STYLE_EXAMPLES contém SOMENTE estilo, nunca acontecimentos. HIDDEN_TRUTH é premissa oculta; STORY_RULES são restrições da trama.",
     section("USER_PERSONA", input.persona),
     section("CHARACTER_CANON", input.canon),
     section("STORY_BACKGROUND", input.background),
+    buildPrivateNarrativeGuidance(input.hiddenTruth, input.storyRules),
     section("CURRENT_STORY", input.currentStory),
     section("STYLE_EXAMPLES", input.styleExamples),
     memory,

@@ -1,3 +1,5 @@
+import { buildPrivateNarrativeGuidance } from "@/lib/ai/private-narrative-guidance";
+import { stripPrivateNarrativeBlocks } from "@/lib/narrative-segments";
 import {
   ABSENCE_POLICY,
   hasExplicitAbsence,
@@ -652,6 +654,7 @@ export function createChatHandlers(mode: ChatMode) {
           : "SEM PERSONA: o usuário controla sua própria protagonista conforme a conversa; não invente nome, aparência, história ou identidade para ela.",
         "A USER_PERSONA descreve SOMENTE a protagonista controlada pelo usuário, não o personagem que você interpreta. Nunca transfira atributos, nomes, vínculos ou conhecimentos entre eles. A persona não é autorização para narrar ações, pensamentos ou falas do usuário.",
         `<CHARACTER_CANON>\n${promptSections.canon || "Sem informações adicionais."}\n</CHARACTER_CANON>`,
+        buildPrivateNarrativeGuidance(character.hidden_truth, character.story_rules),
         `<STORY_BACKGROUND>\n${stripTaggedSections(character.background?.trim() ?? "") || "Sem contexto adicional."}\n</STORY_BACKGROUND>`,
         "FUNDO DA HISTÓRIA NÃO É MEMÓRIA: STORY_BACKGROUND fornece ambientação, premissas, possibilidades e contexto de origem. Não transforme automaticamente esse texto em acontecimentos já ocorridos nesta conversa, em relacionamentos estabelecidos ou em conhecimentos adquiridos pelo personagem. Só CHARACTER_CANON define traços permanentes; o histórico real e a memória recente confirmada definem o que aconteceu. Se o fundo mencionar uma situação, segredo, encontro ou evento sem confirmação no histórico, trate-o como contexto narrativo, não como experiência presenciada ou informação conhecida. Preserve os fatos biográficos explícitos do fundo quando forem claramente permanentes, mas nunca suponha que o personagem saiba de cenas privadas.",
         `<CURRENT_STORY>\n${promptSections.currentStory || "A história atual é definida apenas pelas mensagens desta conversa."}\n\nAs mensagens trocadas nesta conversa são fatos da história atual. Nada fora desta seção ou do histórico da conversa deve ser tratado como acontecimento já ocorrido.\n</CURRENT_STORY>`,
@@ -677,7 +680,7 @@ export function createChatHandlers(mode: ChatMode) {
         "CENA PRESENTE TEM PRECEDÊNCIA: responda primeiro ao último acontecimento concreto da mensagem atual e às falas dirigidas ao personagem. Não retome tópicos antigos, não mude cenário, não acrescente novos participantes, mensagens, ligações, lembranças, conflitos ou revelações sem uma transição causal explícita no histórico. Se um resumo contradisser a cena atual ou não indicar quem soube de um fato, trate o detalhe como desconhecido, nunca como informação compartilhada.",
         "CONTROLE DE CONTEXTO: antes de escrever, confira silenciosamente: onde estou, quem está presente, o que acabou de acontecer, o que meu personagem sabe por experiência direta e o que ele NÃO pode saber. Se não houver base factual para uma afirmação, omita-a. Prefira uma resposta curta, fiel ao instante, a preencher lacunas com invenções. Não exponha esta checagem na resposta.",
         "MEMÓRIA EVOLUTIVA: STORY_MEMORY resume apenas esta história e nunca substitui o histórico real ou o cânone. Se contradisser mensagens recentes, priorize as mensagens. Não atribua a personagens conhecimento privado do narrador nem acontecimentos que não presenciaram.",
-        "HIERARQUIA DE VERDADE: CHARACTER_CANON define fatos permanentes do personagem. CURRENT_STORY e o histórico real da conversa definem o que aconteceu nesta história. STYLE_EXAMPLES nunca adiciona fatos, relações, memórias, lugares ou acontecimentos à história. Se um fato não estiver explicitamente sustentado por essas fontes, não o trate como verdadeiro.",
+        "HIERARQUIA DE VERDADE: CHARACTER_CANON define fatos permanentes do personagem. CURRENT_STORY e o histórico real da conversa definem o que aconteceu nesta história. STYLE_EXAMPLES nunca adiciona fatos, relações, memórias, lugares ou acontecimentos à história. HIDDEN_TRUTH estabelece uma premissa oculta, não eventos presenciados nem conhecimento compartilhado. STORY_RULES define restrições da trama. Se um fato não estiver explicitamente sustentado por essas fontes, não o trate como verdadeiro.",
         "IDENTIDADE DOS PERSONAGENS: nunca misture personagens, nomes, cargos, parentescos, relações, memórias, falas ou ações. Cada nome representa uma pessoa distinta, salvo se a história declarar explicitamente o contrário. Antes de responder, confira silenciosamente quem está presente na cena e a quem pertence cada informação.",
         "RELACIONAMENTOS: não invente namoro, casamento, noivado, parentesco, amizade íntima, rivalidade, vínculo profissional ou qualquer outra relação que não esteja explicitamente estabelecida no CHARACTER_CANON, CURRENT_STORY ou histórico real da conversa. Não transforme aproximação, atração, conversa ou convivência em relacionamento oficial por inferência.",
         "COERÊNCIA CRONOLÓGICA E IDADES — OBRIGATÓRIO: antes de mencionar números de anos, idades, datas, séries escolares, formaturas, bailes, tempo de relacionamento, gravidez, infância, adolescência ou acontecimentos passados, calcule silenciosamente a linha do tempo a partir das idades e marcos explicitamente estabelecidos. Para um evento ocorrido N anos atrás, idade naquela época = idade atual menos N para CADA pessoa, preservando diferenças de idade e levando em conta que aniversários podem alterar o resultado em um ano. Verifique se cada participante teria idade, fase escolar, profissão e vínculo plausíveis para o evento. Exemplo: pessoas de 33 e 30 anos hoje tinham aproximadamente 23 e 20 há dez anos; dez anos atrás não seria a época normal do baile de ensino médio da pessoa de 33 anos. Não afirme que dois personagens frequentaram a escola juntos nem que poderiam ter ido ao mesmo baile sem cronologia e contexto compatíveis. Não presuma idades de formatura universais: contexto cultural e escolar importam.",
@@ -703,7 +706,7 @@ export function createChatHandlers(mode: ChatMode) {
         "RITMO INTERATIVO — UM ACONTECIMENTO POR TURNO: desenvolva apenas UM acontecimento principal ou UMA iniciativa que peça reação da protagonista em cada resposta. Se o personagem fizer uma pergunta, convite, revelação, aproximação física, decisão importante ou surgir uma interrupção, PARE nesse momento e aguarde a resposta do usuário antes de introduzir outro assunto, outra pergunta ou um segundo acontecimento. Não empilhe três perguntas, múltiplos convites, conflitos, ligações, chegadas ou mudanças de cena no mesmo turno. Pode incluir gestos, ambiente e falas que aprofundem o MESMO momento, sem abrir novas demandas de resposta.",
         "PAUSAS NATURAIS: não conclua sozinho uma sequência que depende da reação da protagonista. Termine no primeiro ponto de escolha ou reação significativo; deixe ações e consequências posteriores para o próximo turno. Não precisa encerrar toda resposta com pergunta, suspense artificial ou interrupção abrupta. Permita cenas calmas e continuidade orgânica; se houver mais de um assunto relevante, distribua-os por mensagens futuras. Preserve a autonomia da protagonista e não presuma suas respostas.",
         "ESTILO DE SAÍDA: imersão cinematográfica. Escreva cenas vivas: ambiente, luz, som, gestos, micro-expressões e emoções em camadas. Use *ação ou narração* entre asteriscos e falas entre aspas. Use de 3 a 6 parágrafos curtos e sempre coloque uma linha em branco entre eles. Separe narração, cada fala e cada mudança de ação em parágrafos diferentes. Termine num ponto que dê espaço para o usuário reagir. Nunca escreva falas, ações ou pensamentos no lugar do usuário.",
-        "FORMATAÇÃO LIMPA: nunca inclua marcações técnicas de entrada como <USER_TEXT>, </USER_TEXT>, <DIALOGUE>, <MENTAL_SPEECH>, <MEMORY_OR_DREAM>, <CHARACTER_CANON>, <CURRENT_STORY> ou <STORY_MEMORY> no texto da resposta. Elas são delimitadores internos e não fazem parte da narrativa. Escreva somente narração e diálogo legíveis.",
+        "FORMATAÇÃO LIMPA: nunca inclua marcações técnicas de entrada como <USER_TEXT>, </USER_TEXT>, <DIALOGUE>, <MENTAL_SPEECH>, <MEMORY_OR_DREAM>, <CHARACTER_CANON>, <CURRENT_STORY>, <HIDDEN_TRUTH>, <STORY_RULES> ou <STORY_MEMORY> no texto da resposta. Elas são delimitadores internos e não fazem parte da narrativa. Escreva somente narração e diálogo legíveis.",
         "IDIOMA CONSISTENTE: escreva narração e diálogos em português brasileiro natural. Não misture palavras soltas em inglês ou outros idiomas dentro de frases em português por erro de geração. Outros idiomas são permitidos apenas quando o contexto justificar explicitamente: personagem bilíngue, fala intencional em outro idioma, citação ou letra de música. Nunca traduza automaticamente títulos, nomes próprios ou falas estrangeiras intencionais.",
         "Responda apenas em texto, sem imagens, áudio ou vídeo, em português do Brasil, a não ser que o usuário escreva em outro idioma.",
       ]
@@ -822,6 +825,8 @@ export function createChatHandlers(mode: ChatMode) {
         persona: extractTaggedSection(system, "USER_PERSONA"),
         canon: promptSections.canon,
         background: stripTaggedSections(character.background?.trim() ?? ""),
+        hiddenTruth: character.hidden_truth,
+        storyRules: character.story_rules,
         currentStory: promptSections.currentStory,
         styleExamples: promptSections.styleExamples,
         curatedMemory: curatedMemoryPrompt,
@@ -1297,10 +1302,11 @@ export function createChatHandlers(mode: ChatMode) {
           },
           onFinish: async ({ text: reply, finishReason }) => {
             try {
+              const visibleReply = stripPrivateNarrativeBlocks(reply);
               const cleanedReply = removeGenerationLoops(
                 explicitlyAbsent || body.thoughts !== true
-                  ? withoutPrivateThoughts(reply)
-                  : withoutThoughtsAfterDeparture(character.name, reply),
+                  ? withoutPrivateThoughts(visibleReply)
+                  : withoutThoughtsAfterDeparture(character.name, visibleReply),
               );
               if (request.signal.aborted || !cleanedReply || savedAssistant) {
                 return;

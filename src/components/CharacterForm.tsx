@@ -6,12 +6,13 @@ import {
   Save,
   Trash2,
   LoaderCircle,
+  LockKeyhole,
 } from "lucide-react";
 import { EditorialNotice } from "@/components/editorial-feedback";
 import { usePrivatePortrait } from "@/lib/private-portraits";
 import { useEffect, useRef, useState } from "react";
 import { isPortraitFile, saveWithPortrait } from "@/lib/portrait-save";
-import type { Character } from "@/lib/characters";
+import type { EditableCharacter } from "@/lib/characters";
 
 const EMOJIS = [
   "🙂",
@@ -46,7 +47,7 @@ const TAG_SUGGESTIONS = [
 ];
 
 export type CharacterInput = Pick<
-  Character,
+  EditableCharacter,
   | "name"
   | "avatar"
   | "image_url"
@@ -55,6 +56,8 @@ export type CharacterInput = Pick<
   | "description"
   | "opening_scene"
   | "background"
+  | "hidden_truth"
+  | "story_rules"
 >;
 
 export function CharacterForm({
@@ -79,6 +82,8 @@ export function CharacterForm({
     description: initial?.description ?? "",
     opening_scene: initial?.opening_scene ?? "",
     background: initial?.background ?? "",
+    hidden_truth: initial?.hidden_truth ?? "",
+    story_rules: initial?.story_rules ?? "",
   });
   const image = usePrivatePortrait(v.image_url, "character-photos");
   const [photoFile, setPhotoFile] = useState<File | null>(null);
@@ -137,7 +142,14 @@ export function CharacterForm({
           );
           clearSelection();
         } catch (err) {
-          setError(err instanceof Error ? err.message : "Erro ao salvar.");
+          const code = err && typeof err === "object" && "code" in err ? err.code : null;
+          setError(
+            code === "PGRST204" || code === "42703"
+              ? "O banco ainda precisa da atualização dos campos narrativos. Seu texto foi mantido no formulário."
+              : err instanceof Error
+                ? err.message
+                : "Erro ao salvar.",
+          );
         } finally {
           setBusy(false);
         }
@@ -354,7 +366,7 @@ export function CharacterForm({
         <Field
           id="character-background"
           label="Fundo"
-          hint="Detalhes para lembrar: aparência, personalidade, história, relacionamento e cenário. Inclua regras ou elementos da trama para manter as respostas consistentes."
+          hint="Detalhes para lembrar: aparência, personalidade, história, relacionamento e cenário."
         >
           <textarea
             id="character-background"
@@ -362,6 +374,41 @@ export function CharacterForm({
             className={field}
             value={v.background}
             onChange={set("background")}
+          />
+        </Field>
+      </section>
+      <section className="editorial-form-section space-y-5">
+        <h2 className="editorial-form-title">
+          <LockKeyhole className="size-5 text-primary" /> Direção narrativa privada
+        </h2>
+        <p className="text-xs text-muted-foreground">
+          Campos opcionais, disponíveis apenas no cadastro e na edição. A IA usa essas informações
+          para conduzir a história; elas não aparecem nos cartões nem nas fichas.
+        </p>
+        <Field
+          id="character-hidden-truth"
+          label="Verdade não revelada"
+          hint="Uma verdade oculta que dá forma à história. A IA deve respeitar o segredo e revelá-lo somente quando fizer sentido na narrativa."
+        >
+          <textarea
+            id="character-hidden-truth"
+            rows={6}
+            className={field}
+            value={v.hidden_truth}
+            onChange={set("hidden_truth")}
+          />
+        </Field>
+        <Field
+          id="character-story-rules"
+          label="Regras da história"
+          hint="Defina regras de progressão, habilidades, condições, limites ou mecânicas especiais que a IA deve respeitar ao desenvolver a história."
+        >
+          <textarea
+            id="character-story-rules"
+            rows={8}
+            className={field}
+            value={v.story_rules}
+            onChange={set("story_rules")}
           />
         </Field>
       </section>

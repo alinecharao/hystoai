@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { buildPrivateNarrativeGuidance } from "@/lib/ai/private-narrative-guidance";
+import { stripPrivateNarrativeBlocks } from "@/lib/narrative-segments";
 import {
   buildCompactNarrativeSystem,
   GROQ_NARRATIVE_CHAR_BUDGET,
@@ -106,6 +108,16 @@ describe("Compact narrative truth hierarchy", () => {
     expect(prompt).toContain("somente do personagem principal da IA");
   });
 
+  it("retains both private fields verbatim in the compact provider prompt", () => {
+    const prompt = buildCompactNarrativeSystem({
+      ...config,
+      hiddenTruth: "O selo é falso.",
+      storyRules: "Poder só após o ritual.",
+    });
+    expect(prompt).toContain("<HIDDEN_TRUTH>\nO selo é falso.\n</HIDDEN_TRUTH>");
+    expect(prompt).toContain("<STORY_RULES>\nPoder só após o ritual.\n</STORY_RULES>");
+  });
+
   it("retains memory checkpoint when no curated notes exist", () => {
     const prompt = buildCompactNarrativeSystem({
       ...config,
@@ -115,5 +127,25 @@ describe("Compact narrative truth hierarchy", () => {
     expect(prompt).toContain("FATOS ESTABELECIDOS:");
     expect(prompt).toContain("Resumo antigo divergente");
     expect(prompt).toContain("PENSAMENTOS DESATIVADOS");
+  });
+});
+
+describe("Private character narrative fields", () => {
+  it("keeps empty guidance absent and separates hidden truth from story rules", () => {
+    expect(buildPrivateNarrativeGuidance("", "   ")).toBe("");
+    const result = buildPrivateNarrativeGuidance("O selo é falso.", "Poder só após o ritual.");
+    expect(result).toContain("<HIDDEN_TRUTH>\nO selo é falso.\n</HIDDEN_TRUTH>");
+    expect(result).toContain("<STORY_RULES>\nPoder só após o ritual.\n</STORY_RULES>");
+    expect(result).toContain("não é automaticamente conhecimento");
+    expect(result).toContain("não controle a persona");
+  });
+  it("hides accidental private block echoes, including incomplete streamed blocks", () => {
+    expect(stripPrivateNarrativeBlocks("Antes <HIDDEN_TRUTH>segredo</HIDDEN_TRUTH> depois")).toBe(
+      "Antes  depois",
+    );
+    expect(stripPrivateNarrativeBlocks("Antes <STORY_RULES>regra privada")).toBe("Antes ");
+    expect(stripPrivateNarrativeBlocks("A verdade foi revelada na história.")).toBe(
+      "A verdade foi revelada na história.",
+    );
   });
 });

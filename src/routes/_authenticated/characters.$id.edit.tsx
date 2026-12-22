@@ -2,7 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { CharacterForm } from "@/components/CharacterForm";
-import { characterQuery } from "@/lib/characters";
+import { characterEditQuery } from "@/lib/characters";
 
 export const Route = createFileRoute("/_authenticated/characters/$id/edit")({
   head: () => ({
@@ -19,14 +19,14 @@ export const Route = createFileRoute("/_authenticated/characters/$id/edit")({
     ],
   }),
   loader: ({ context, params }) =>
-    context.queryClient.ensureQueryData(characterQuery(params.id, context.user.id)),
+    context.queryClient.ensureQueryData(characterEditQuery(params.id, context.user.id)),
   component: EditCharacter,
 });
 
 function EditCharacter() {
   const { id } = Route.useParams();
   const { user } = Route.useRouteContext();
-  const { data } = useSuspenseQuery(characterQuery(id, user.id));
+  const { data } = useSuspenseQuery(characterEditQuery(id, user.id));
   const navigate = useNavigate();
   const qc = useQueryClient();
 
@@ -44,9 +44,17 @@ function EditCharacter() {
           submitLabel="Salvar"
           userId={user.id}
           onSubmit={async (v) => {
+            const { hidden_truth, story_rules, ...character } = v;
+            const privateFields =
+              data.hidden_truth !== undefined ||
+              data.story_rules !== undefined ||
+              hidden_truth ||
+              story_rules
+                ? { hidden_truth, story_rules }
+                : {};
             const { error } = await supabase
               .from("characters")
-              .update(v)
+              .update({ ...character, ...privateFields })
               .eq("id", id)
               .eq("user_id", user.id)
               .select("id")
@@ -54,6 +62,7 @@ function EditCharacter() {
             if (error) throw error;
             await qc.invalidateQueries({ queryKey: ["characters"] });
             await qc.invalidateQueries({ queryKey: ["character", id] });
+            await qc.invalidateQueries({ queryKey: ["character-edit", id] });
             navigate({ to: "/chat/$id", params: { id } });
           }}
           onDelete={async () => {

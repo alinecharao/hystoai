@@ -61,6 +61,36 @@ describe("staged character photos", () => {
     );
     expect(mocks.remove).not.toHaveBeenCalled();
   });
+  it("loads and saves private narrative fields independently", async () => {
+    const submit = vi.fn().mockResolvedValue(undefined);
+    render(
+      <CharacterForm
+        userId={userId}
+        submitLabel="Salvar"
+        onSubmit={submit}
+        initial={{
+          name: "Cassian",
+          hidden_truth: "A verdade antiga",
+          story_rules: "Uma etapa por turno",
+        }}
+      />,
+    );
+    expect(screen.getByLabelText("Verdade não revelada")).toHaveValue("A verdade antiga");
+    expect(screen.getByLabelText("Regras da história")).toHaveValue("Uma etapa por turno");
+    fireEvent.change(screen.getByLabelText("Verdade não revelada"), {
+      target: { value: "Novo segredo" },
+    });
+    fireEvent.change(screen.getByLabelText("Regras da história"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() =>
+      expect(submit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          hidden_truth: "Novo segredo",
+          story_rules: "",
+        }),
+      ),
+    );
+  });
   it("does not upload a removed selection", async () => {
     const submit = vi.fn().mockResolvedValue(undefined);
     const { container } = render(
