@@ -9,3 +9,7 @@
 - [x] Aplicar somente a migração de travas de geração do chat; validar tabela, funções, permissões e preservação dos dados.
 - [x] Preparar e aprovar o plano de validação funcional isolada; consultar opções de ambiente separado.
 - [ ] Preparar o ambiente e executar os cenários aprovados — bloqueado: nenhum projeto Hysto de testes acessível com estrutura pronta; não foi comprovado que criar uma cópia evita executar migrações pendentes. Não usar drafts como isolamento de dados ou configurações.
+- [x] Aplicar a cota de chat/memória e as preferências de conversa, preservando os contratos legados.
+- [x] Avaliar e aplicar somente pendências aditivas compatíveis; adiar as que alteram comportamento existente.
+- [x] Validar catálogo, permissões, RLS e preservação dos registros após as migrações.
+- [ ] Coordenar separadamente 20261217 integral e os trechos comportamentais de 20261218/20261220 — gatilhos e substituições de funções legadas não aplicados; somente as partes aditivas de 18/20 foram instaladas.

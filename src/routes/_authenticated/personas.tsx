@@ -130,7 +130,7 @@ function PersonasPage() {
             is_default: isDefault,
           };
           const { data, error } = await supabase.rpc("save_persona_atomic", {
-            p_id: editing,
+            p_id: editing!,
             p_data: payload,
           });
           if (error) throw error;

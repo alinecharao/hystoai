@@ -14,6 +14,50 @@ export type Database = {
   }
   public: {
     Tables: {
+      account_backup_restore_requests: {
+        Row: {
+          payload_digest: string
+          request_id: string
+          result: NonNullable<Json>
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          payload_digest: string
+          request_id: string
+          result: NonNullable<Json>
+          user_id: string
+        }
+        Update: {
+          payload_digest?: string
+          request_id?: string
+          result?: NonNullable<Json>
+          user_id?: string
+        }
+        Relationships: []
+      }
+      ai_request_limits: {
+        Row: {
+          operation: string
+          used: number
+          user_id: string
+          window_start: string
+        }
+        ComputedFields: never
+        Insert: {
+          operation: string
+          used: number
+          user_id: string
+          window_start: string
+        }
+        Update: {
+          operation?: string
+          used?: number
+          user_id?: string
+          window_start?: string
+        }
+        Relationships: []
+      }
       assistant_regeneration_claims: {
         Row: {
           assistant_message_id: string
@@ -204,6 +248,46 @@ export type Database = {
           },
         ]
       }
+      chat_preferences: {
+        Row: {
+          character_id: string
+          conversation_id: string
+          preferences: NonNullable<Json>
+          story_id: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          character_id: string
+          conversation_id: string
+          preferences: NonNullable<Json>
+          story_id?: string | null
+          user_id: string
+        }
+        Update: {
+          character_id?: string
+          conversation_id?: string
+          preferences?: NonNullable<Json>
+          story_id?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chat_preferences_character_id_fkey"
+            columns: ["character_id"]
+            isOneToOne: false
+            referencedRelation: "characters"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_preferences_story_fk"
+            columns: ["story_id", "user_id", "character_id"]
+            isOneToOne: false
+            referencedRelation: "stories"
+            referencedColumns: ["id", "user_id", "character_id"]
+          },
+        ]
+      }
       messages: {
         Row: {
           character_id: string
@@ -365,6 +449,7 @@ export type Database = {
           revision: number
           scene: string
           source_ids: string[]
+          source_version_id: string | null
           story_id: string
           summary: string
           updated_at: string
@@ -378,6 +463,7 @@ export type Database = {
           revision?: number
           scene?: string
           source_ids?: string[]
+          source_version_id?: string | null
           story_id: string
           summary?: string
           updated_at?: string
@@ -390,6 +476,7 @@ export type Database = {
           revision?: number
           scene?: string
           source_ids?: string[]
+          source_version_id?: string | null
           story_id?: string
           summary?: string
           updated_at?: string
@@ -410,6 +497,13 @@ export type Database = {
             referencedRelation: "characters"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "story_memories_source_version_id_fkey"
+            columns: ["source_version_id"]
+            isOneToOne: false
+            referencedRelation: "assistant_response_versions"
+            referencedColumns: ["id"]
+          },
         ]
       }
       story_memory_checkpoints: {
@@ -419,6 +513,7 @@ export type Database = {
           last_processed_message_id: string | null
           revision: number
           scene: string
+          source_version_id: string | null
           story_id: string
           summary: string
           updated_at: string
@@ -431,6 +526,7 @@ export type Database = {
           last_processed_message_id?: string | null
           revision?: number
           scene?: string
+          source_version_id?: string | null
           story_id: string
           summary?: string
           updated_at?: string
@@ -442,6 +538,7 @@ export type Database = {
           last_processed_message_id?: string | null
           revision?: number
           scene?: string
+          source_version_id?: string | null
           story_id?: string
           summary?: string
           updated_at?: string
@@ -453,6 +550,13 @@ export type Database = {
             columns: ["last_processed_message_id"]
             isOneToOne: false
             referencedRelation: "messages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "story_memory_checkpoints_source_version_id_fkey"
+            columns: ["source_version_id"]
+            isOneToOne: false
+            referencedRelation: "assistant_response_versions"
             referencedColumns: ["id"]
           },
           {
@@ -526,6 +630,36 @@ export type Database = {
           },
         ]
       }
+      story_restore_requests: {
+        Row: {
+          payload_digest: string
+          request_id: string
+          story_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          payload_digest: string
+          request_id: string
+          story_id: string
+          user_id: string
+        }
+        Update: {
+          payload_digest?: string
+          request_id?: string
+          story_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "story_restore_requests_story_id_fkey"
+            columns: ["story_id"]
+            isOneToOne: false
+            referencedRelation: "stories"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       visual_generation_reservations: {
         Row: {
           created_at: string
@@ -565,6 +699,20 @@ export type Database = {
         Args: { p_content: string; p_message_id: string; p_story_id: string }
         Returns: boolean
       }
+      chat_version_overview: {
+        Args: {
+          p_assistant_ids: string[]
+          p_latest_id: string
+          p_story_id: string
+        }
+        Returns: {
+          assistant_message_id: string
+          selected_content: string
+          selected_id: string
+          version_count: number
+          version_ids: string[]
+        }[]
+      }
       claim_assistant_regeneration: {
         Args: { p_assistant_message_id: string; p_character_id: string }
         Returns: string
@@ -592,6 +740,17 @@ export type Database = {
         }
         Returns: boolean
       }
+      commit_legacy_memory_from_snapshot: {
+        Args: {
+          p_known_facts: string
+          p_message_ids: string[]
+          p_scene: string
+          p_story_id: string
+          p_summary: string
+          p_version_ids: string[]
+        }
+        Returns: boolean
+      }
       commit_story_memory_checkpoint: {
         Args: {
           p_assistant_message_id: string
@@ -602,9 +761,24 @@ export type Database = {
         }
         Returns: boolean
       }
+      commit_story_memory_from_snapshot: {
+        Args: {
+          p_known_facts: string
+          p_message_ids: string[]
+          p_scene: string
+          p_story_id: string
+          p_summary: string
+          p_version_ids: string[]
+        }
+        Returns: boolean
+      }
       delete_story_message: {
         Args: { p_message_id: string; p_story_id: string }
         Returns: boolean
+      }
+      export_account_text_backup: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
       }
       finish_assistant_regeneration: {
         Args: {
@@ -622,6 +796,13 @@ export type Database = {
         }
         Returns: string
       }
+      recent_character_activity: {
+        Args: { p_character_ids: string[] }
+        Returns: {
+          character_id: string
+          updated_at: string
+        }[]
+      }
       release_assistant_regeneration: {
         Args: { p_assistant_message_id: string; p_claim_token: string }
         Returns: boolean
@@ -630,9 +811,31 @@ export type Database = {
         Args: { p_claim_token: string; p_user_message_id: string }
         Returns: boolean
       }
+      reserve_ai_request: { Args: { p_operation: string }; Returns: boolean }
       reserve_visual_generation: {
         Args: { p_request_id: string }
         Returns: boolean
+      }
+      reserve_visual_generation_for_user: {
+        Args: { p_request_id: string; p_user_id: string }
+        Returns: boolean
+      }
+      restore_account_text_backup: {
+        Args: { p_backup: Json; p_request_id: string }
+        Returns: Json
+      }
+      restore_story_export: {
+        Args: {
+          p_character_id: string
+          p_request_id: string
+          p_snapshot: Json
+          p_title: string
+        }
+        Returns: string
+      }
+      save_persona_atomic: {
+        Args: { p_data: Json; p_id: string }
+        Returns: string
       }
       select_assistant_response_version: {
         Args: { p_assistant_message_id: string; p_version_id: string }

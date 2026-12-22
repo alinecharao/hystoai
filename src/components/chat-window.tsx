@@ -193,7 +193,7 @@ export function ChatWindow({
         .rpc("chat_version_overview", {
           p_story_id: id,
           p_assistant_ids: assistantIds,
-          p_latest_id: latestAssistantId,
+          p_latest_id: latestAssistantId!,
         })
         .abortSignal(signal);
       if (error?.code === "PGRST202" || error?.code === "42883") {
