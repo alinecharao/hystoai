@@ -120,6 +120,20 @@
       "when": 1797904516505,
       "tag": "0016_account_backup_additive_only",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797973640604,
+      "tag": "0017_restrict_assistant_message_regeneration",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797973677835,
+      "tag": "0018_character_private_narrative_columns",
+      "breakpoints": true
     }
   ]
 }

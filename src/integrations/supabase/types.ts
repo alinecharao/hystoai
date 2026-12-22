@@ -158,12 +158,14 @@ export type Database = {
           description: string
           gender: string
           greeting: string
+          hidden_truth: string
           id: string
           image_url: string
           instructions: string
           name: string
           opening_scene: string
           personality: string
+          story_rules: string
           tagline: string
           tags: string[]
           user_id: string | null
@@ -176,12 +178,14 @@ export type Database = {
           description?: string
           gender?: string
           greeting?: string
+          hidden_truth?: string
           id?: string
           image_url?: string
           instructions?: string
           name: string
           opening_scene?: string
           personality?: string
+          story_rules?: string
           tagline?: string
           tags?: string[]
           user_id?: string | null
@@ -193,12 +197,14 @@ export type Database = {
           description?: string
           gender?: string
           greeting?: string
+          hidden_truth?: string
           id?: string
           image_url?: string
           instructions?: string
           name?: string
           opening_scene?: string
           personality?: string
+          story_rules?: string
           tagline?: string
           tags?: string[]
           user_id?: string | null
@@ -795,6 +801,15 @@ export type Database = {
           p_content: string
         }
         Returns: string
+      }
+      hysto_assistant_insert_allowed: {
+        Args: {
+          p_character_id: string
+          p_reply_to_message_id: string
+          p_story_id: string
+          p_user_id: string
+        }
+        Returns: boolean
       }
       recent_character_activity: {
         Args: { p_character_ids: string[] }
