@@ -105,16 +105,16 @@ function ProfilePage() {
             <UserRound className="size-4" /> Minhas personas
           </Link>
         </Button>
-        <section className="editorial-frame flex flex-wrap items-center gap-4 bg-card p-5 sm:p-6">
+        <section className="editorial-frame grid grid-cols-[auto_minmax(0,1fr)] items-center gap-4 bg-card p-5 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:p-6">
           <div className="grid size-16 shrink-0 place-items-center rounded-full border border-primary/40 bg-secondary/60 text-primary">
             <CircleUserRound className="size-9" aria-hidden="true" />
           </div>
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0">
             <h2 className="font-display text-2xl">Minha conta</h2>
             <p className="mt-1 text-xs text-muted-foreground">E-mail</p>
             <p className="break-all font-medium">{user.email || "Não informado"}</p>
           </div>
-          <span className="inline-flex items-center gap-2 rounded-full border border-primary/40 px-3 py-1.5 text-xs text-primary">
+          <span className="col-start-2 inline-flex items-center gap-2 justify-self-start rounded-full border border-primary/40 px-3 py-1.5 text-xs text-primary sm:col-start-auto">
             <ShieldCheck className="size-4" aria-hidden="true" /> Autenticada
           </span>
         </section>
@@ -148,18 +148,23 @@ function ProfilePage() {
                 A restauração estará disponível com as histórias independentes habilitadas.
               </p>
             )}
-            <input
-              aria-label="Selecionar backup da conta"
-              className="block w-full min-w-0 rounded-lg border border-input bg-background p-2 text-xs text-muted-foreground file:mr-3 file:rounded-md file:border file:border-border file:bg-card file:px-3 file:py-2 file:text-foreground disabled:opacity-50"
-              type="file"
-              accept=".json,application/json"
-              disabled={busy || !restoreEnabled}
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                e.target.value = "";
-                if (f) void selectFile(f);
-              }}
-            />
+            <label className="block">
+              <input
+                aria-label="Selecionar backup da conta"
+                className="peer sr-only"
+                type="file"
+                accept=".json,application/json"
+                disabled={busy || !restoreEnabled}
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = "";
+                  if (f) void selectFile(f);
+                }}
+              />
+              <span className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-input bg-background px-3 py-2 text-sm hover:border-primary peer-disabled:cursor-not-allowed peer-disabled:opacity-50 peer-focus-visible:ring-2 peer-focus-visible:ring-primary">
+                <Upload className="size-4 shrink-0" aria-hidden="true" /> Selecionar arquivo JSON
+              </span>
+            </label>
             {pending && (
               <div className="space-y-2">
                 <p className="text-sm">

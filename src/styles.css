@@ -86,10 +86,10 @@
   --muted-foreground: oklch(0.76 0.025 235);
   --accent: oklch(0.3 0.055 187);
   --accent-foreground: var(--foreground);
-  --destructive: oklch(0.66 0.2 25);
-  --destructive-foreground: oklch(0.98 0 0);
+  --destructive: oklch(0.71 0.17 25);
+  --destructive-foreground: var(--background);
   --border: oklch(0.37 0.034 237);
-  --input: oklch(0.43 0.035 237);
+  --input: oklch(0.56 0.035 237);
   --ring: var(--primary);
   --chart-1: var(--primary);
   --chart-2: oklch(0.75 0.09 80);
@@ -155,6 +155,7 @@
   }
 
   html {
+    color-scheme: dark;
     background-color: var(--color-background);
     overscroll-behavior: none;
   }

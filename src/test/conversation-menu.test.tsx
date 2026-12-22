@@ -80,6 +80,23 @@ describe("Unified Hysto conversation menu", () => {
     expect(screen.queryByRole("heading", { name: "Comandos rápidos" })).toBeNull();
   });
 
+  it("switches tabs with the keyboard and keeps the dialog close action accessible", () => {
+    const onClose = vi.fn();
+    fixture({ onClose });
+    const guide = screen.getByRole("tab", { name: "Guie a sua história" });
+    const settings = screen.getByRole("tab", { name: "Configurações" });
+    guide.focus();
+    fireEvent.keyDown(guide, { key: "ArrowRight" });
+    expect(settings.getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(settings);
+    expect(guide.tabIndex).toBe(-1);
+    fireEvent.keyDown(settings, { key: "Home" });
+    expect(guide.getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(guide);
+    fireEvent.click(screen.getByRole("button", { name: "Fechar janela" }));
+    expect(onClose).toHaveBeenCalledWith(false);
+  });
+
   it("keeps model, persona, thoughts, memory, and backups reachable from settings", () => {
     const onMemory = vi.fn();
     const onClose = vi.fn();

@@ -107,7 +107,7 @@ export function Catalog({ mineOnly = false }: { mineOnly?: boolean }) {
         </h2>
         {!mineOnly && (
           <nav
-            className="mt-2 flex gap-6 overflow-x-auto border-b border-border px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="mt-2 flex gap-3 overflow-x-auto sm:gap-6 border-b border-border px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             aria-label="Filtros do catálogo"
           >
             <Tab
@@ -223,8 +223,9 @@ function Tab({
     <Button
       type="button"
       variant="ghost"
+      aria-pressed={active}
       onClick={onClick}
-      className={`relative h-11 shrink-0 rounded-none px-0 text-sm ${active ? "text-foreground" : "text-muted-foreground"}`}
+      className={`relative h-11 shrink-0 rounded-none px-0 text-xs sm:text-sm ${active ? "text-foreground" : "text-muted-foreground"}`}
     >
       {children}
       {active && <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-primary" />}
@@ -283,7 +284,7 @@ const CharacterCard = memo(function CharacterCard({
       <Link
         to="/chat/$id"
         params={{ id: character.id }}
-        className="absolute inset-0"
+        className="absolute inset-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
         aria-label={`Abrir ${character.name}`}
       />
       {!MULTI_STORIES_ENABLED && (
@@ -293,7 +294,7 @@ const CharacterCard = memo(function CharacterCard({
           onClick={() => void deleteChat()}
           aria-label={`Excluir conversa com ${character.name}`}
           title="Excluir conversa (manter personagem)"
-          className="absolute right-2 top-2 z-10 flex size-9 items-center justify-center rounded-full border border-white/20 bg-black/65 text-white backdrop-blur-sm transition hover:bg-destructive disabled:opacity-50"
+          className="absolute right-2 top-2 z-10 flex size-9 items-center justify-center rounded-full border border-white/20 bg-black/65 text-white backdrop-blur-sm transition hover:bg-destructive hover:text-destructive-foreground disabled:opacity-50"
         >
           <Trash2 className="size-4" />
         </button>
