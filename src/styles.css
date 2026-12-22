@@ -264,3 +264,35 @@
 .editorial-user-message {
   background: linear-gradient(135deg, oklch(0.28 0.055 190), oklch(0.22 0.035 233));
 }
+
+/* Portrait-led dossiers, with a separate scroll area for long biographies. */
+.editorial-profile-dialog {
+  border: 1px solid var(--editorial-gold);
+  box-shadow:
+    0 0 0 3px var(--background),
+    0 0 0 4px color-mix(in oklch, var(--editorial-gold) 45%, transparent),
+    0 24px 80px rgb(0 0 0 / 55%);
+}
+.editorial-profile-dialog > button:last-child {
+  z-index: 2;
+  display: grid;
+  width: 2.25rem;
+  height: 2.25rem;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--background);
+  color: var(--foreground);
+  opacity: 1;
+}
+.editorial-profile-cover {
+  position: relative;
+  overflow: hidden;
+  background: var(--secondary);
+}
+.editorial-profile-shade {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, var(--card) 2%, rgb(10 23 34 / 78%) 20%, transparent 72%);
+}

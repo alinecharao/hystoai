@@ -2,7 +2,18 @@ import { isPortraitFile, saveWithPortrait } from "@/lib/portrait-save";
 import { usePrivatePortrait } from "@/lib/private-portraits";
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
-import { Plus, Pencil, Trash2, UserRound } from "lucide-react";
+import {
+  Plus,
+  Pencil,
+  Trash2,
+  UserRound,
+  BookOpen,
+  Heart,
+  ShieldCheck,
+  CircleX,
+  Check,
+  Eye,
+} from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -43,6 +54,8 @@ function PersonasPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [open, setOpen] = useState(false);
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const detail = items.find((persona) => persona.id === detailId);
   const [editing, setEditing] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [photoUrl, setPhotoUrl] = useState("");
@@ -80,6 +93,7 @@ function PersonasPage() {
   );
   const edit = (persona?: Persona) => {
     setFormError("");
+    setDetailId(null);
     setEditing(persona?.id ?? null);
     setName(persona?.name ?? "");
     setPhotoUrl(persona?.photo_url ?? "");
@@ -165,16 +179,16 @@ function PersonasPage() {
     await reload();
   };
   return (
-    <div className="h-full overflow-y-auto bg-background">
-      <main className="mx-auto max-w-5xl space-y-6 px-4 py-7 sm:px-6">
-        <div className="flex items-center justify-between gap-3">
+    <div className="editorial-landscape min-h-full">
+      <main className="mx-auto max-w-7xl space-y-6 px-3 pb-10 pt-5 sm:px-7 sm:pt-9 xl:px-9">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="font-display text-3xl">Persona</h1>
+            <h1 className="editorial-heading text-4xl sm:text-5xl">Personas</h1>
             <p className="text-sm text-muted-foreground">
               Crie e gerencie as protagonistas que você interpreta nas histórias.
             </p>
           </div>
-          <Button onClick={() => edit()}>
+          <Button className="editorial-action h-11" onClick={() => edit()}>
             <Plus className="size-4" /> Nova persona
           </Button>
         </div>
@@ -191,42 +205,124 @@ function PersonasPage() {
             Nenhuma persona cadastrada. Você também pode jogar sem persona.
           </div>
         ) : (
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 xl:grid-cols-3">
             {items.map((persona) => (
-              <article key={persona.id} className="rounded-xl border bg-card p-5">
-                <div className="flex items-center gap-3">
-                  <PersonaPortrait value={persona.photo_url} />
-                  <div>
-                    <h2 className="font-semibold">{persona.name}</h2>
-                    <p className="text-xs text-muted-foreground">
+              <article
+                key={persona.id}
+                className="editorial-frame flex min-w-0 flex-col overflow-hidden bg-card"
+              >
+                <button
+                  type="button"
+                  onClick={() => setDetailId(persona.id)}
+                  className="group relative block w-full overflow-hidden text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+                  aria-label={`Ver cartão de ${persona.name}`}
+                >
+                  <div className="editorial-profile-cover aspect-[4/3]">
+                    <PersonaPortrait value={persona.photo_url} />
+                  </div>
+                  <div className="editorial-profile-shade" />
+                  <div className="absolute inset-x-0 bottom-0 p-4">
+                    <h2 className="break-words font-display text-2xl leading-tight sm:text-3xl">
+                      {persona.name}
+                    </h2>
+                    <p className="mt-1 text-xs text-foreground/85">
                       {[persona.gender, persona.age ? `${persona.age} anos` : ""]
                         .filter(Boolean)
-                        .join(" · ")}{" "}
-                      {persona.is_default ? "· Padrão" : ""}
+                        .join(" · ")}
                     </p>
                   </div>
-                </div>
-                <p className="mt-2 line-clamp-4 whitespace-pre-wrap text-sm text-muted-foreground">
-                  {persona.role_description || persona.description || "Sem descrição."}
-                </p>
-                <div className="mt-4 flex gap-2">
-                  <Button size="sm" variant="outline" onClick={() => edit(persona)}>
-                    <Pencil className="size-4" /> Editar
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="text-destructive"
-                    onClick={() => void remove(persona)}
-                  >
-                    <Trash2 className="size-4" /> Excluir
-                  </Button>
+                  {persona.is_default && (
+                    <span className="absolute left-3 top-3 flex items-center gap-1 rounded-full border border-primary/70 bg-background/90 px-2 py-1 text-xs text-primary">
+                      <Check className="size-3" /> Persona padrão
+                    </span>
+                  )}
+                </button>
+                <div className="flex flex-1 flex-col gap-3 px-4 pb-4 pt-2">
+                  <p className="line-clamp-3 min-h-10 whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground">
+                    {persona.role_description || persona.description || "Sem descrição."}
+                  </p>
+                  <div className="mt-auto flex flex-wrap gap-2 border-t border-border pt-3">
+                    <Button size="sm" variant="outline" onClick={() => setDetailId(persona.id)}>
+                      <Eye className="size-4" /> Ver cartão
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => edit(persona)}>
+                      <Pencil className="size-4" /> Editar
+                    </Button>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="ml-auto text-destructive"
+                      aria-label={`Excluir ${persona.name}`}
+                      onClick={() => void remove(persona)}
+                    >
+                      <Trash2 className="size-4" />
+                    </Button>
+                  </div>
                 </div>
               </article>
             ))}
           </div>
         )}
       </main>
+      <Dialog
+        open={Boolean(detail)}
+        onOpenChange={(next) => {
+          if (!next) setDetailId(null);
+        }}
+      >
+        {detail && (
+          <DialogContent className="editorial-profile-dialog flex max-h-[94dvh] w-[calc(100%_-_1rem)] max-w-lg flex-col gap-0 overflow-hidden rounded-xl p-0">
+            <div className="min-h-0 overflow-y-auto overscroll-contain">
+              <div className="editorial-profile-cover relative aspect-[4/3] max-h-[36dvh]">
+                <PersonaPortrait value={detail.photo_url} />
+                <div className="editorial-profile-shade" />
+                <div className="absolute inset-x-0 bottom-0 px-5 pb-4">
+                  <DialogTitle className="editorial-heading break-words font-display text-3xl leading-tight sm:text-4xl">
+                    {detail.name}
+                  </DialogTitle>
+                  <DialogDescription className="mt-2 flex flex-wrap items-center gap-2 text-foreground/85">
+                    {[detail.age ? `${detail.age} anos` : "", detail.gender]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    {detail.is_default && (
+                      <span className="flex items-center gap-1 rounded-full border border-primary/60 bg-background/70 px-2 py-1 text-xs text-primary">
+                        <Check className="size-3" /> Persona padrão
+                      </span>
+                    )}
+                  </DialogDescription>
+                </div>
+              </div>
+              <div className="space-y-0 px-5">
+                {[
+                  {
+                    icon: BookOpen,
+                    label: "Função e personalidade",
+                    value: detail.role_description || detail.description,
+                  },
+                  { icon: Heart, label: "Gostos", value: detail.likes },
+                  { icon: CircleX, label: "Não gosta", value: detail.dislikes },
+                  { icon: ShieldCheck, label: "Limites e restrições", value: detail.boundaries },
+                ].map(({ icon: Icon, label, value }) => (
+                  <section key={label} className="flex gap-3 border-t border-border/80 py-4">
+                    <Icon className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
+                    <div className="min-w-0 flex-1">
+                      <h3 className="font-display text-lg">{label}</h3>
+                      <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground">
+                        {value || "Não informado."}
+                      </p>
+                    </div>
+                  </section>
+                ))}
+              </div>
+            </div>
+            <div className="shrink-0 border-t border-border bg-card px-4 py-4">
+              <Button className="editorial-action w-full" onClick={() => edit(detail)}>
+                <Pencil className="size-4" /> Editar persona
+              </Button>
+            </div>
+          </DialogContent>
+        )}
+      </Dialog>
       <Dialog
         open={open}
         onOpenChange={(next) => {
@@ -238,8 +334,10 @@ function PersonasPage() {
           }
         }}
       >
-        <DialogContent className="max-h-[85dvh] overflow-y-auto">
-          <DialogTitle>{editing ? "Editar persona" : "Nova persona"}</DialogTitle>
+        <DialogContent className="editorial-profile-dialog max-h-[90dvh] w-[calc(100%_-_1rem)] max-w-xl overflow-y-auto rounded-xl">
+          <DialogTitle className="font-display text-2xl">
+            {editing ? "Editar persona" : "Nova persona"}
+          </DialogTitle>
           <DialogDescription>
             Essas informações ajudam a IA a reconhecer sua protagonista, sem controlar suas ações.
           </DialogDescription>
@@ -336,7 +434,11 @@ function PersonasPage() {
             <span>Usar como padrão nos novos chats</span>
             <Switch checked={isDefault} onCheckedChange={setIsDefault} />
           </label>
-          <Button disabled={saving || !name.trim()} onClick={() => void save()}>
+          <Button
+            className="editorial-action"
+            disabled={saving || !name.trim()}
+            onClick={() => void save()}
+          >
             {saving ? "Salvando..." : "Salvar persona"}
           </Button>
         </DialogContent>
@@ -352,7 +454,11 @@ function PersonaPortrait({ value }: { value: string }) {
       referrerPolicy="no-referrer"
       src={src}
       alt=""
-      className="size-14 rounded-full object-cover"
+      className="size-full object-cover object-top"
     />
-  ) : null;
+  ) : (
+    <div className="grid size-full place-items-center bg-secondary">
+      <UserRound className="size-20 text-muted-foreground/60" aria-hidden="true" />
+    </div>
+  );
 }

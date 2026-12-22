@@ -33,12 +33,12 @@ function EditCharacter() {
   if (data.user_id !== user.id)
     return <p className="p-6">Este personagem não pode ser editado nesta conta.</p>;
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto max-w-xl px-5 py-10">
+    <div className="editorial-landscape min-h-full">
+      <div className="mx-auto max-w-3xl px-4 py-7 sm:px-6 sm:py-10">
         <Link to="/dashboard" className="text-sm text-muted-foreground hover:text-foreground">
           ← Voltar
         </Link>
-        <h1 className="mb-8 mt-3 font-display text-4xl">Editar {data.name}</h1>
+        <h1 className="editorial-heading mb-6 mt-3 text-3xl sm:text-4xl">Editar {data.name}</h1>
         <CharacterForm
           initial={data}
           submitLabel="Salvar"

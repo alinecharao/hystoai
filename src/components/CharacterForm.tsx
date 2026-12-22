@@ -115,7 +115,7 @@ export function CharacterForm({
 
   return (
     <form
-      className="space-y-7"
+      className="editorial-frame space-y-7 bg-card/95 p-4 sm:p-7"
       onSubmit={async (e) => {
         e.preventDefault();
         if (busy) return;
@@ -137,13 +137,13 @@ export function CharacterForm({
       <section className="space-y-4">
         <label className="block text-sm font-medium">Foto</label>
         <div className="flex items-start gap-4">
-          <div className="flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-border bg-secondary text-4xl">
+          <div className="editorial-frame flex h-32 w-24 shrink-0 items-center justify-center overflow-hidden bg-secondary text-4xl sm:h-44 sm:w-32">
             {preview || image ? (
               <img
                 referrerPolicy="no-referrer"
                 src={preview || image}
                 alt="Foto do personagem"
-                className="size-full object-cover"
+                className="size-full object-cover object-top"
               />
             ) : (
               v.avatar
@@ -324,7 +324,7 @@ export function CharacterForm({
       <div className="flex items-center justify-between">
         <button
           disabled={busy}
-          className="rounded-full bg-primary px-6 py-2.5 text-sm font-semibold text-primary-foreground disabled:opacity-50"
+          className="editorial-action rounded-lg px-6 py-3 text-sm font-semibold disabled:opacity-50"
         >
           {busy ? "Salvando..." : submitLabel}
         </button>
