@@ -20,6 +20,13 @@ describe("manual story memory bootstrap", () => {
     expect(turns[1]?.content).toHaveLength(800);
   });
 
+  it("removes private thoughts before truncating content", () => {
+    const source = "Antes [pensamento]" + "SEGREDO".repeat(200) + "[/pensamento] Depois";
+    const result = prepareMemoryBootstrapTurns([{ id: "u", role: "user", content: source }], false);
+    expect(result.turns[0]?.content).toBe("Antes  Depois");
+    expect(result.partial).toBe(false);
+  });
+
   it("never claims a full history when older turns are known to exist", () => {
     const rows = Array.from({ length: MEMORY_BOOTSTRAP_MAX_TURNS + 1 }, (_, i) => ({
       id: String(i),

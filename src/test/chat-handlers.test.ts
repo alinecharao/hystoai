@@ -216,6 +216,28 @@ describe("Shared chat handlers preserve the two access modes", () => {
       expect(prompt).not.toContain(multi ? "CONTINUAÇÃO FIEL:" : "CONTINUAÇÃO, NÃO REESCRITA:");
     });
 
+    it(`${mode}: strips thoughts from model input but saves the exact original, including recovery and regeneration`, async () => {
+      vi.stubEnv("HYSTO_MULTI_STORIES", String(multi));
+      const raw =
+        '"Wow, estou honrada pelo novo título."\n[pensamento]Quero sair daqui o mais rápido possível.[/pensamento]';
+      const old = { ...turn, content: '"Olá." [pensamento]SEGREDO_ANTERIOR[/pensamento]' };
+      const { calls } = mockDatabase([reply, old]);
+      expect((await post(mode, { text: raw })).status).toBe(200);
+      expect(calls.find((call) => call.name.includes("append"))?.args["p_content"]).toBe(raw);
+      const payload = () => JSON.stringify(state.stream);
+      expect(payload()).toContain("honrada pelo novo título");
+      expect(payload()).toContain("Olá.");
+      expect(payload()).not.toContain("Quero sair daqui");
+      expect(payload()).not.toContain("SEGREDO_ANTERIOR");
+      mockDatabase([{ ...turn, content: raw }]);
+      expect((await post(mode, { text: raw, retryMessageId: messageId })).status).toBe(200);
+      expect(payload()).not.toContain("Quero sair daqui");
+      mockDatabase([reply, { ...turn, content: raw }]);
+      expect((await post(mode, { text: raw, regenerateMessageId: replyId })).status).toBe(200);
+      expect(payload()).not.toContain("Quero sair daqui");
+      expect(payload()).toContain("honrada pelo novo título");
+    });
+
     it(`${mode}: recovery and regeneration retain the corresponding claim RPC`, async () => {
       vi.stubEnv("HYSTO_MULTI_STORIES", String(multi));
       const pending = mockDatabase([turn]);

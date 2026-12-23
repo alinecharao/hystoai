@@ -1,3 +1,4 @@
+import { withoutUserThoughts } from "@/lib/narrative-input";
 import type { NarrativeTurn } from "@/lib/story-memory";
 
 /** A manual bootstrap is deliberately bounded: never claim full-story coverage. */
@@ -16,7 +17,11 @@ export function prepareMemoryBootstrapTurns(
   mostRecentFirst: readonly NarrativeTurn[],
   hasOlderTurns: boolean,
 ): { turns: NarrativeTurn[]; partial: boolean } {
-  const chosen = mostRecentFirst.slice(0, MEMORY_BOOTSTRAP_MAX_TURNS);
+  const chosen = mostRecentFirst
+    .slice(0, MEMORY_BOOTSTRAP_MAX_TURNS)
+    .map((turn) =>
+      turn.role === "user" ? { ...turn, content: withoutUserThoughts(turn.content) } : turn,
+    );
   return {
     turns: [...chosen].reverse().map((turn) => ({
       id: turn.id,

@@ -1,3 +1,5 @@
+import { withoutUserThoughts } from "@/lib/narrative-input";
+
 /**
  * One-character, one-story checkpoint guard. The persisted checkpoint is a
  * compressed summary, not an authority to invent missing events.
@@ -42,7 +44,11 @@ export function buildStoryMemoryHistory(
   const previous = history.filter(
     (turn) => turn.id !== latestUserTurn.id && turn.id !== latestAssistantTurn.id,
   );
-  return [...previous, latestUserTurn, latestAssistantTurn].slice(-limit);
+  return [...previous, latestUserTurn, latestAssistantTurn]
+    .slice(-limit)
+    .map((turn) =>
+      turn.role === "user" ? { ...turn, content: withoutUserThoughts(turn.content) } : turn,
+    );
 }
 
 export function readStoryMemoryJson(

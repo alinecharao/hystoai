@@ -1,3 +1,5 @@
+import { withoutUserThoughts } from "@/lib/narrative-input";
+
 /** User-curated story facts: no model calls and no automatic extraction. */
 export const CURATED_NOTE_LIMIT = 24;
 export const CURATED_NOTE_LENGTH = 280;
@@ -36,7 +38,7 @@ export function curatedNotesContext(notes: readonly Pick<CuratedNote, "category"
   const included: number[] = [];
   for (const [index, note] of notes.slice(0, CURATED_NOTE_LIMIT).entries()) {
     if (!isCuratedCategory(note.category)) continue;
-    const body = validateCuratedNote(note.body);
+    const body = validateCuratedNote(withoutUserThoughts(note.body));
     if (!body) continue;
     // Avoid an injected closing tag turning user content into system markup.
     const plain = body.replaceAll("<", "‹").replaceAll(">", "›");

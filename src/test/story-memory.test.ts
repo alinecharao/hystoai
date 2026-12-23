@@ -56,6 +56,19 @@ describe("Memory update provenance", () => {
     expect(latest.filter((turn) => turn.id === "user-2")).toHaveLength(1);
   });
 
+  it("excludes private thoughts from both earlier and latest user turns without mutating them", () => {
+    const old = { id: "u1", role: "user", content: "Olá [pensamento]SEGREDO_1[/pensamento]" };
+    const latest = { id: "u2", role: "user", content: "[pensamento]SEGREDO_2[/pensamento]" };
+    const result = buildStoryMemoryHistory([old], latest, {
+      id: "a",
+      role: "assistant",
+      content: "Oi",
+    });
+    expect(result.map((turn) => turn.content)).toEqual(["Olá ", "", "Oi"]);
+    expect(old.content).toContain("SEGREDO_1");
+    expect(latest.content).toContain("SEGREDO_2");
+  });
+
   it("keeps message IDs and order when recovering a pending response", () => {
     const result = buildStoryMemoryHistory(
       [{ id: "a1", role: "assistant", content: "Oi" }],
