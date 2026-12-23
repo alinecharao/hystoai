@@ -1,3 +1,4 @@
+import { normalizeAssistantThoughts } from "@/lib/assistant-reply";
 import { parseNarrativeSegments } from "@/lib/narrative-segments";
 
 type Turn = { role: string; content: string };
@@ -86,7 +87,7 @@ export function hasExplicitAbsence(name: string, history: readonly Turn[]): bool
 /** Within a single reply, a character's explicit departure also blocks later thoughts. */
 export function sceneThoughtSegments(name: string, text: string) {
   let presence: Presence = "unknown";
-  return parseNarrativeSegments(text).filter((segment) => {
+  return parseNarrativeSegments(normalizeAssistantThoughts(text)).filter((segment) => {
     if (segment.type === "body") {
       if (presence !== "absent") presence = updateScenePresence(name, segment.text, presence);
       return true;
@@ -95,10 +96,11 @@ export function sceneThoughtSegments(name: string, text: string) {
   });
 }
 export function withoutThoughtsAfterDeparture(name: string, text: string): string {
-  const original = parseNarrativeSegments(text);
+  const normalized = normalizeAssistantThoughts(text);
+  const original = parseNarrativeSegments(normalized);
   const filtered = sceneThoughtSegments(name, text);
   return original.length === filtered.length
-    ? text
+    ? normalized
     : filtered
         .map((segment) =>
           segment.type === "thought" ? `[pensamento]${segment.text}[/pensamento]` : segment.text,
@@ -108,11 +110,12 @@ export function withoutThoughtsAfterDeparture(name: string, text: string): strin
 export const ABSENCE_POLICY =
   "AUSÊNCIA EXPLÍCITA CONFIRMADA: o personagem principal saiu ou está em outro local na última ação estabelecida pelo usuário. Não escreva blocos de pensamento dele, não invente retorno, corte de cena, observação remota ou presença. Prossiga somente com os participantes presentes.";
 export function withoutPrivateThoughts(text: string): string {
-  const segments = parseNarrativeSegments(text);
+  const normalized = normalizeAssistantThoughts(text);
+  const segments = parseNarrativeSegments(normalized);
   return segments.some((s) => s.type === "thought")
     ? segments
         .filter((s) => s.type === "body")
         .map((s) => s.text)
         .join("\n\n")
-    : text;
+    : normalized;
 }

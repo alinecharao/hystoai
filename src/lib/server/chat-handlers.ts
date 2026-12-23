@@ -1,5 +1,6 @@
 import { buildPrivateNarrativeGuidance } from "@/lib/ai/private-narrative-guidance";
-import { normalizeThoughtMarkers, stripPrivateNarrativeBlocks } from "@/lib/narrative-segments";
+import { assistantReplyIssue, normalizeAssistantThoughts } from "@/lib/assistant-reply";
+import { confirmPersistedChatStream } from "@/lib/server/chat-stream-completion";
 import {
   ABSENCE_POLICY,
   hasExplicitAbsence,
@@ -9,7 +10,7 @@ import {
 import { bearerToken, readBoundedJson, safeErrorMetadata } from "@/lib/server/request-security";
 import { createClient } from "@supabase/supabase-js";
 import { createOpenAI } from "@ai-sdk/openai";
-import { generateText, streamText, type ModelMessage } from "ai";
+import { createUIMessageStreamResponse, generateText, streamText, type ModelMessage } from "ai";
 import type { Database } from "@/integrations/supabase/types";
 import { isOptionalUuid } from "@/lib/chat-validation";
 import { serializeUserMessageForModel, withoutUserThoughts } from "@/lib/narrative-input";
@@ -707,7 +708,7 @@ export function createChatHandlers(mode: ChatMode) {
         "EVITE REPETIÇÃO: cada resposta deve acrescentar um avanço real à cena. Não repita frases, diálogos, parágrafos, descrições, promessas ou conclusões que já apareceram nesta resposta ou nas mensagens recentes. Não reformule o mesmo sentimento várias vezes em sequência. Se não houver um novo acontecimento plausível, escreva menos e deixe espaço para o usuário.",
         "RITMO INTERATIVO — UM ACONTECIMENTO POR TURNO: desenvolva apenas UM acontecimento principal ou UMA iniciativa que peça reação da protagonista em cada resposta. Se o personagem fizer uma pergunta, convite, revelação, aproximação física, decisão importante ou surgir uma interrupção, PARE nesse momento e aguarde a resposta do usuário antes de introduzir outro assunto, outra pergunta ou um segundo acontecimento. Não empilhe três perguntas, múltiplos convites, conflitos, ligações, chegadas ou mudanças de cena no mesmo turno. Pode incluir gestos, ambiente e falas que aprofundem o MESMO momento, sem abrir novas demandas de resposta.",
         "PAUSAS NATURAIS: não conclua sozinho uma sequência que depende da reação da protagonista. Termine no primeiro ponto de escolha ou reação significativo; deixe ações e consequências posteriores para o próximo turno. Não precisa encerrar toda resposta com pergunta, suspense artificial ou interrupção abrupta. Permita cenas calmas e continuidade orgânica; se houver mais de um assunto relevante, distribua-os por mensagens futuras. Preserve a autonomia da protagonista e não presuma suas respostas.",
-        "ESTILO DE SAÍDA: imersão cinematográfica. Escreva cenas vivas: ambiente, luz, som, gestos, micro-expressões e emoções em camadas. Use *ação ou narração* entre asteriscos e falas entre aspas. Use de 3 a 6 parágrafos curtos e sempre coloque uma linha em branco entre eles. Separe narração, cada fala e cada mudança de ação em parágrafos diferentes. Termine num ponto que dê espaço para o usuário reagir. Nunca escreva falas, ações ou pensamentos no lugar do usuário.",
+        "ESTILO DE SAÍDA: imersão cinematográfica. Escreva cenas vivas: ambiente, luz, som, gestos, micro-expressões e emoções em camadas. Use *ação ou narração* entre asteriscos e falas entre aspas. Use de 3 a 6 parágrafos curtos e sempre coloque uma linha em branco entre eles. Priorize terminar todas as frases, aspas e marcações dentro do limite disponível; reduza a extensão antes de começar outro parágrafo, nunca termine no meio de uma frase. Separe narração, cada fala e cada mudança de ação em parágrafos diferentes. Termine num ponto que dê espaço para o usuário reagir. Nunca escreva falas, ações ou pensamentos no lugar do usuário.",
         "FORMATAÇÃO LIMPA: nunca inclua marcações técnicas de entrada como <USER_TEXT>, </USER_TEXT>, <DIALOGUE>, <MENTAL_SPEECH>, <MEMORY_OR_DREAM>, <CHARACTER_CANON>, <CURRENT_STORY>, <HIDDEN_TRUTH>, <STORY_RULES> ou <STORY_MEMORY> no texto da resposta. Elas são delimitadores internos e não fazem parte da narrativa. Escreva somente narração e diálogo legíveis.",
         "IDIOMA CONSISTENTE: escreva narração e diálogos em português brasileiro natural. Não misture palavras soltas em inglês ou outros idiomas dentro de frases em português por erro de geração. Outros idiomas são permitidos apenas quando o contexto justificar explicitamente: personagem bilíngue, fala intencional em outro idioma, citação ou letra de música. Nunca traduza automaticamente títulos, nomes próprios ou falas estrangeiras intencionais.",
         "Responda apenas em texto, sem imagens, áudio ou vídeo, em português do Brasil, a não ser que o usuário escreva em outro idioma.",
@@ -1261,6 +1262,7 @@ export function createChatHandlers(mode: ChatMode) {
       }
 
       let savedAssistant = false;
+      let generationFailure: string | undefined;
       const releaseRecoveryClaim = async () => {
         if (!recoveryClaimToken && !regenerationClaimToken) return;
         const tokenToRelease = regenerating ? regenerationClaimToken : recoveryClaimToken;
@@ -1304,7 +1306,19 @@ export function createChatHandlers(mode: ChatMode) {
           },
           onFinish: async ({ text: reply, finishReason }) => {
             try {
-              const visibleReply = normalizeThoughtMarkers(stripPrivateNarrativeBlocks(reply));
+              if (request.signal.aborted || savedAssistant) return;
+              const issue = assistantReplyIssue(reply, finishReason);
+              if (issue) {
+                generationFailure =
+                  issue === "format"
+                    ? "A IA enviou uma resposta com formatação incompleta. Sua mensagem foi preservada; tente recuperar a resposta."
+                    : finishReason === "content-filter"
+                      ? "O provedor interrompeu a resposta por uma regra de segurança. Sua mensagem foi preservada."
+                      : "A resposta da IA terminou antes de ser concluída. Sua mensagem foi preservada; tente recuperar a resposta.";
+                console.warn("chat_reply_not_complete", { issue, finishReason });
+                return;
+              }
+              const visibleReply = normalizeAssistantThoughts(reply);
               const cleanedReply = removeGenerationLoops(
                 explicitlyAbsent || body.thoughts !== true
                   ? withoutPrivateThoughts(visibleReply)
@@ -1384,6 +1398,10 @@ export function createChatHandlers(mode: ChatMode) {
                   );
                 }
               }
+            } catch (error) {
+              generationFailure =
+                "Não foi possível salvar a resposta completa. Sua mensagem foi preservada.";
+              console.error("chat_reply_save_failed", safeErrorMetadata(error));
             } finally {
               // Even if reply cleanup or persistence throws, the claim must be released.
               await releaseRecoveryClaim();
@@ -1402,12 +1420,18 @@ export function createChatHandlers(mode: ChatMode) {
         return json(503, "Não foi possível iniciar a resposta. Sua mensagem foi preservada.");
       }
       try {
-        return result.toUIMessageStreamResponse({
-          headers: { "Cache-Control": "no-store" },
+        const modelStream = result.toUIMessageStream({
           onError: (e) => {
             console.error("Erro ao converter stream para UI:", safeErrorMetadata(e));
             return publicGenerationError(e);
           },
+        });
+        return createUIMessageStreamResponse({
+          headers: { "Cache-Control": "no-store" },
+          stream: confirmPersistedChatStream(modelStream, () => ({
+            saved: savedAssistant,
+            ...(generationFailure ? { error: generationFailure } : {}),
+          })),
         });
       } catch (responseError) {
         // Stream response construction may fail before onError is registered.

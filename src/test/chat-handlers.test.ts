@@ -8,11 +8,20 @@ const state = vi.hoisted(() => ({
 
 vi.mock("@supabase/supabase-js", () => ({ createClient: () => state.database }));
 vi.mock("@ai-sdk/openai", () => ({ createOpenAI: () => ({ chat: () => ({}) }) }));
-vi.mock("ai", () => ({
+vi.mock("ai", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("ai")>()),
   generateText: vi.fn(),
   streamText: (options: unknown) => {
     state.stream = options;
-    return { toUIMessageStreamResponse: () => new Response("simulated") };
+    return {
+      toUIMessageStream: () =>
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue({ type: "finish", finishReason: "stop" });
+            controller.close();
+          },
+        }),
+    };
   },
 }));
 
@@ -40,6 +49,7 @@ function mockDatabase(
 ) {
   const reads: { table: string; filters: Record<string, unknown>; selection: string }[] = [];
   const calls: { name: string; args: Record<string, unknown> }[] = [];
+  const inserts: object[] = [];
   const database = {
     auth: { getClaims: async () => ({ data: { claims: { sub: userId } }, error: null }) },
     rpc: async (name: string, args: Record<string, unknown>) => {
@@ -51,6 +61,14 @@ function mockDatabase(
       let selection = "";
       let single = false;
       const query = {
+        insert(value: object) {
+          inserts.push(value);
+          return query;
+        },
+        single() {
+          single = true;
+          return query;
+        },
         select(value: string) {
           selection = value;
           return query;
@@ -108,7 +126,7 @@ function mockDatabase(
   };
   state.database = database;
   state.stream = null;
-  return { reads, calls };
+  return { reads, calls, inserts };
 }
 
 const post = (
@@ -278,4 +296,62 @@ it("continues without forced developments and suppresses thoughts for explicit a
   expect(generation.system).toContain("AUSÊNCIA EXPLÍCITA CONFIRMADA");
   expect(generation.system).toContain("PENSAMENTOS DESATIVADOS");
   expect(generation.messages.at(-1)?.content).toContain("Não repita a última resposta");
+});
+
+describe("Completion and formatting guard before persistence", () => {
+  for (const mode of ["legacy", "story"] as const) {
+    const multi = mode === "story";
+    it(`${mode}: does not save a truncated answer or replacement and releases the claim`, async () => {
+      vi.stubEnv("HYSTO_MULTI_STORIES", String(multi));
+      const db = mockDatabase();
+      expect((await post(mode)).status).toBe(200);
+      const finish = (
+        state.stream as {
+          onFinish: (event: { text: string; finishReason: string }) => Promise<void>;
+        }
+      ).onFinish;
+      await finish({
+        text: '"Não é uma má ideia. Espalhar o rebanho dificulta o trabalho de qualquer agente que',
+        finishReason: "length",
+      });
+      expect(db.inserts).toEqual([]);
+      expect(db.calls.at(-1)?.name).toBe("release_chat_generation");
+      const alternative = mockDatabase([reply, turn]);
+      expect((await post(mode, { regenerateMessageId: replyId })).status).toBe(200);
+      await (state.stream as { onFinish: typeof finish }).onFinish({
+        text: '"A resposta acabou antes de',
+        finishReason: "stop",
+      });
+      expect(alternative.calls.some((c) => c.name.includes("finish_"))).toBe(false);
+      expect(alternative.calls.at(-1)?.name).toBe("release_assistant_regeneration");
+    });
+
+    it(`${mode}: rejects ambiguous dangling formatting but permits a complete thought block`, async () => {
+      vi.stubEnv("HYSTO_MULTI_STORIES", String(multi));
+      const db = mockDatabase([reply, turn]);
+      expect((await post(mode, { regenerateMessageId: replyId, thoughts: true })).status).toBe(200);
+      await (
+        state.stream as {
+          onFinish: (event: { text: string; finishReason: string }) => Promise<void>;
+        }
+      ).onFinish({
+        text: '*Ele ponderou.*\n\nDispersar o grupo reduz o risco.*\n\n"Boa ideia."',
+        finishReason: "stop",
+      });
+      expect(db.calls.some((c) => c.name.includes("finish_"))).toBe(false);
+      const valid = mockDatabase([reply, turn]);
+      expect((await post(mode, { regenerateMessageId: replyId, thoughts: true })).status).toBe(200);
+      await (
+        state.stream as {
+          onFinish: (event: { text: string; finishReason: string }) => Promise<void>;
+        }
+      ).onFinish({
+        text: '*Ele ponderou.*\n\n*[pensamento]Dispersar o grupo reduz o risco.[/pensamento]*\n\n"Boa ideia."',
+        finishReason: "stop",
+      });
+      expect(valid.calls.find((c) => c.name.includes("finish_"))?.args["p_content"]).toContain(
+        "[pensamento]Dispersar o grupo reduz o risco.[/pensamento]",
+      );
+    });
+  }
 });

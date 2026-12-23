@@ -30,7 +30,7 @@ export function buildThoughtPlacementPolicy(enabled: boolean): string {
     "Pensamentos são opcionais: se não houver motivo narrativo real, não escreva nenhum. Evite pensamentos genéricos que repetem a narração ou antecipam fatos ainda não observados.",
     "Cada pensamento deve ser breve (1 a 3 frases), em primeira pessoa, e pertencer exclusivamente ao personagem controlado pela IA.",
     "FORMATAÇÃO OBRIGATÓRIA: abra cada pensamento com [pensamento] e feche com [/pensamento] (a barra / do fechamento é indispensável). NUNCA repita [pensamento] para encerrar o bloco. Use somente colchetes [ e ], nunca chaves ou delimitadores misturados.",
-    "Cada pensamento deve ser um bloco próprio separado das ações e falas por uma linha em branco. Não deixe marcadores literais aparecendo no texto narrativo e não coloque narração, diálogos nem asteriscos dentro do bloco.",
+    "Cada pensamento deve ser um bloco próprio separado das ações e falas por uma linha em branco. Nunca use asteriscos sozinhos para indicar pensamentos, nem pensamentos sem os dois delimitadores explícitos. Não deixe marcadores literais aparecendo no texto narrativo e não coloque narração, diálogos nem asteriscos dentro do bloco.",
     "Exemplo exato de delimitadores: [pensamento]Preciso entender o que aconteceu.[/pensamento]",
     "EXEMPLOS DE POSIÇÃO (APENAS FORMATO, NÃO FATOS DA HISTÓRIA):",
     "Exemplo A — reação após uma fala: *Ele ouve a pergunta e hesita.*",

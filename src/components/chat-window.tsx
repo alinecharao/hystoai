@@ -619,7 +619,9 @@ export function ChatWindow({
     messages: initial,
     transport,
     throttle: 50,
-    onFinish: () => {
+    onFinish: ({ isError }) => {
+      // The SDK also calls onFinish after onError; reconciliation must run only once.
+      if (isError) return;
       const fromAlternative = regenerateIdRef.current !== null;
       regenerateIdRef.current = null;
       retryMessageIdRef.current = null;
@@ -630,7 +632,6 @@ export function ChatWindow({
       void reconcileFinishedTurn(fromAlternative, finishedTurn);
     },
     onError: () => {
-      const fromAlternative = regenerateIdRef.current !== null;
       const failedTurn = submittedTurnRef.current;
       submittedTurnRef.current = null;
       regenerateIdRef.current = null;
@@ -638,7 +639,7 @@ export function ChatWindow({
       pendingClientMessageIdRef.current = null;
       // Stream errors do not always reject sendMessage. Keep the local
       // copy until the exact client UUID is confirmed on the server.
-      void reconcileFinishedTurn(fromAlternative, failedTurn);
+      void reconcileFinishedTurn(true, failedTurn);
     },
   });
 

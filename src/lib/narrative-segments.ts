@@ -24,7 +24,7 @@ export function stripNarrativeControlTags(value: string): string {
  */
 export function normalizeThoughtMarkers(value: string): string {
   return value.replace(
-    /(?:\[|\{|<)\s*(\/?)\s*(?:pensamento|thought|thinking)\s*(?:\]|\}|>)/gi,
+    /(?:\[|\{|<)\s*(\/?)\s*(?:pensamento|thought|thinking|mental_speech)\s*(?:\]|\}|>)/gi,
     (_marker, closing: string) => (closing ? "[/pensamento]" : "[pensamento]"),
   );
 }
@@ -38,7 +38,7 @@ export function parseNarrativeSegments(text: string): NarrativeSegment[] {
   //
   // Unpaired openings are treated as ordinary body text, never as a thought
   // that would swallow all subsequent dialogue.
-  const normalized = normalizeThoughtMarkers(stripNarrativeControlTags(text));
+  const normalized = stripNarrativeControlTags(normalizeThoughtMarkers(text));
   const markers = /\[\/?pensamento\]/g;
   const segments: NarrativeSegment[] = [];
   let body = "";
