@@ -1,5 +1,5 @@
 import { buildPrivateNarrativeGuidance } from "@/lib/ai/private-narrative-guidance";
-import { stripPrivateNarrativeBlocks } from "@/lib/narrative-segments";
+import { normalizeThoughtMarkers, stripPrivateNarrativeBlocks } from "@/lib/narrative-segments";
 import {
   ABSENCE_POLICY,
   hasExplicitAbsence,
@@ -1302,7 +1302,7 @@ export function createChatHandlers(mode: ChatMode) {
           },
           onFinish: async ({ text: reply, finishReason }) => {
             try {
-              const visibleReply = stripPrivateNarrativeBlocks(reply);
+              const visibleReply = normalizeThoughtMarkers(stripPrivateNarrativeBlocks(reply));
               const cleanedReply = removeGenerationLoops(
                 explicitlyAbsent || body.thoughts !== true
                   ? withoutPrivateThoughts(visibleReply)

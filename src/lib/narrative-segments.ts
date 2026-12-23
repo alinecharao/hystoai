@@ -17,6 +17,18 @@ export function stripNarrativeControlTags(value: string): string {
     );
 }
 
+/**
+ * Providers can mix square brackets, braces and angle brackets in the
+ * same delimiter (e.g. {/pensamento]). Normalize only explicit marker
+ * names, never infer thoughts from prose or alter their position.
+ */
+export function normalizeThoughtMarkers(value: string): string {
+  return value.replace(
+    /(?:\[|\{|<)\s*(\/?)\s*(?:pensamento|thought|thinking)\s*(?:\]|\}|>)/gi,
+    (_marker, closing: string) => (closing ? "[/pensamento]" : "[pensamento]"),
+  );
+}
+
 export type NarrativeSegment = { type: "body" | "thought"; text: string };
 
 export function parseNarrativeSegments(text: string): NarrativeSegment[] {
@@ -26,8 +38,8 @@ export function parseNarrativeSegments(text: string): NarrativeSegment[] {
   //
   // Unpaired openings are treated as ordinary body text, never as a thought
   // that would swallow all subsequent dialogue.
-  const normalized = stripNarrativeControlTags(text);
-  const markers = /\[\s*\/?\s*pensamento\s*\]|<\s*\/?\s*thought\s*>/gi;
+  const normalized = normalizeThoughtMarkers(stripNarrativeControlTags(text));
+  const markers = /\[\/?pensamento\]/g;
   const segments: NarrativeSegment[] = [];
   let body = "";
   let thought = "";
@@ -50,7 +62,7 @@ export function parseNarrativeSegments(text: string): NarrativeSegment[] {
     else body += normalized.slice(cursor, position);
 
     const marker = match[0];
-    const closing = /^\[\s*\/|^<\s*\//i.test(marker);
+    const closing = marker === "[/pensamento]";
     if (insideThought) {
       // Explicit closing marker OR a repeated opening marker: both close
       // the currently open thought; the second case fixes Gemini/Groq output.

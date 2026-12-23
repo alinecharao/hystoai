@@ -44,6 +44,7 @@ describe("Chat refinements", () => {
   it("does not confuse thoughts, quotations, negation or leaving together with absence", () => {
     for (const text of [
       "[pensamento]Cassian saiu.[/pensamento]",
+      "{pensamento]Cassian saiu.{/pensamento]",
       '"Cassian saiu."',
       "Cassian não saiu.",
       "Se Cassian saiu.",
@@ -73,6 +74,17 @@ describe("Chat refinements", () => {
       "Antes.\n\nDepois.",
     );
     expect(withoutPrivateThoughts("Antes.\n\nDepois.")).toBe("Antes.\n\nDepois.");
+  });
+  it("filters malformed thought blocks when disabled or the character has departed", () => {
+    expect(withoutPrivateThoughts("Antes.\n[pensamento]Privado.{/pensamento]\nDepois.")).toBe(
+      "Antes.\n\nDepois.",
+    );
+    expect(
+      withoutThoughtsAfterDeparture(
+        "Lucius Veyrath",
+        "*Lucius saiu da sala.*\n{pensamento]Não posso ficar.{/pensamento]\nA porta fechou.",
+      ),
+    ).toBe("*Lucius saiu da sala.*\n\nA porta fechou.");
   });
   it("preserves an explicit none and valid conversation modes without trusting invalid input", () => {
     expect(

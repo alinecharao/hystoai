@@ -39,7 +39,9 @@ describe("assistant message generation authorization", () => {
       "finish_story_regeneration",
     ]) {
       const definition = definitionOf(name);
-      expect(definition).toContain("join public.messages parent on parent.id = m.reply_to_message_id");
+      expect(definition).toContain(
+        "join public.messages parent on parent.id = m.reply_to_message_id",
+      );
       expect(definition).toContain("m.role = 'assistant'");
       expect(definition).toContain("parent.role = 'user'");
       expect(definition).toContain("parent.reply_to_message_id is null");

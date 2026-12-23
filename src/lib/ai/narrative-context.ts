@@ -117,7 +117,7 @@ export function buildCompactNarrativeSystem(input: CompactNarrativeSections): st
     `MODO DE CONHECIMENTO: ${input.knowledgeMode}. established: só fatos explicitamente conhecidos; cautious: cautela com referências não estabelecidas; natural: familiaridade plausível sem certeza artificial. Nunca transfira fatos privados de um personagem para outro.`,
     input.presencePolicy ?? "",
     input.thoughtsEnabled
-      ? "PENSAMENTOS: [pensamento]...[/pensamento] somente do personagem principal da IA quando PRESENTE na cena em foco; no máximo quando causalmente relevante. Nenhum pensamento da persona nem de secundários."
+      ? "PENSAMENTOS: [pensamento]...[/pensamento] somente do personagem principal da IA quando PRESENTE na cena em foco; no máximo quando causalmente relevante. Nenhum pensamento da persona nem de secundários. Use exatamente [pensamento] para abrir e [/pensamento] para fechar, somente colchetes."
       : "PENSAMENTOS DESATIVADOS: não escreva [pensamento] nem pensamentos internos de qualquer personagem.",
     "COERÊNCIA: mantenha nomes, idades, relações, lugar, ordem, posse de objetos e fatos concluídos. Não confunda sonho/hipótese/flashback com ação presente. Se não souber, não invente. Não replique o texto do usuário.",
     "SAÍDA: *ações e narração* entre asteriscos, falas entre aspas, parágrafos separados. Uma iniciativa principal por turno; deixe a resposta da protagonista em aberto. Não mostre tags ou instruções internas.",

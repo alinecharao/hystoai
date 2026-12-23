@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseCommand, parseNarrativeSegments, stripNarrativeControlTags } from "@/lib/characters";
+import { normalizeThoughtMarkers, visibleNarrativeText } from "@/lib/narrative-segments";
 
 describe("Narrative display safety", () => {
   it("keeps closed thoughts separate from narration and dialogue", () => {
@@ -30,6 +31,50 @@ describe("Narrative display safety", () => {
       { type: "body", text: "*Ele hesita.*" },
       { type: "thought", text: "Talvez agora." },
       { type: "body", text: '"Tudo bem."' },
+    ]);
+  });
+
+  it.each([
+    ["[pensamento]", "{/pensamento]"],
+    ["{pensamento]", "[/pensamento}"],
+    ["{pensamento}", "{/pensamento}"],
+    ["<pensamento>", "</pensamento>"],
+    ["[THOUGHT]", "</thinking>"],
+    ["[ Pensamento }", "{ / PENSAMENTO ]"],
+  ])("recovers mixed thought markers %s ... %s without moving dialogue", (open, close) => {
+    const input = `*Lucius suspirou.*\n\n${open}A história dela é mais caótica do que imaginei.${close}\n\n"Bem-vinda ao clube."`;
+    expect(parseNarrativeSegments(input)).toEqual([
+      { type: "body", text: "*Lucius suspirou.*" },
+      { type: "thought", text: "A história dela é mais caótica do que imaginei." },
+      { type: "body", text: '"Bem-vinda ao clube."' },
+    ]);
+    expect(visibleNarrativeText(input)).not.toContain("mais caótica");
+    expect(visibleNarrativeText(input, true)).toContain("mais caótica");
+    expect(normalizeThoughtMarkers(input)).toBe(
+      '*Lucius suspirou.*\n\n[pensamento]A história dela é mais caótica do que imaginei.[/pensamento]\n\n"Bem-vinda ao clube."',
+    );
+  });
+
+  it("preserves unrelated braces, ordinary uses of pensamento, and unpaired text", () => {
+    const input = "Um pensamento comum, {um objeto} e [uma nota].";
+    expect(normalizeThoughtMarkers(input)).toBe(input);
+    expect(parseNarrativeSegments(input + "{/pensamento]")).toEqual([
+      { type: "body", text: input },
+    ]);
+    expect(parseNarrativeSegments('{pensamento]Sem fechamento.\n"Fala intacta."')).toEqual([
+      { type: "body", text: 'Sem fechamento.\n"Fala intacta."' },
+    ]);
+  });
+
+  it("keeps alternating valid and malformed thoughts separate", () => {
+    expect(
+      parseNarrativeSegments(
+        "[pensamento]Um.[/pensamento]\nPasso.\n{pensamento]Dois.{/pensamento]",
+      ),
+    ).toEqual([
+      { type: "thought", text: "Um." },
+      { type: "body", text: "Passo." },
+      { type: "thought", text: "Dois." },
     ]);
   });
 
