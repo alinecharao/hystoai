@@ -257,7 +257,7 @@
   transform: scaleX(-1);
 }
 .editorial-narrative {
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: var(--font-sans, "Manrope", system-ui, sans-serif);
   font-size: 1.06rem;
   line-height: 1.7;
   overflow-wrap: anywhere;
