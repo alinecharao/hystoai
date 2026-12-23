@@ -1,5 +1,5 @@
 import { buildPrivateNarrativeGuidance } from "@/lib/ai/private-narrative-guidance";
-import { assistantReplyIssue, normalizeAssistantThoughts } from "@/lib/assistant-reply";
+import { prepareAssistantReply } from "@/lib/assistant-reply";
 import { confirmPersistedChatStream } from "@/lib/server/chat-stream-completion";
 import {
   ABSENCE_POLICY,
@@ -1263,6 +1263,7 @@ export function createChatHandlers(mode: ChatMode) {
 
       let savedAssistant = false;
       let generationFailure: string | undefined;
+      let generationNotice: string | undefined;
       const releaseRecoveryClaim = async () => {
         if (!recoveryClaimToken && !regenerationClaimToken) return;
         const tokenToRelease = regenerating ? regenerationClaimToken : recoveryClaimToken;
@@ -1307,18 +1308,23 @@ export function createChatHandlers(mode: ChatMode) {
           onFinish: async ({ text: reply, finishReason }) => {
             try {
               if (request.signal.aborted || savedAssistant) return;
-              const issue = assistantReplyIssue(reply, finishReason);
-              if (issue) {
+              const prepared = prepareAssistantReply(reply, finishReason);
+              if (prepared.status === "rejected") {
                 generationFailure =
-                  issue === "format"
-                    ? "A IA enviou uma resposta com formatação incompleta. Sua mensagem foi preservada; tente recuperar a resposta."
-                    : finishReason === "content-filter"
-                      ? "O provedor interrompeu a resposta por uma regra de segurança. Sua mensagem foi preservada."
-                      : "A resposta da IA terminou antes de ser concluída. Sua mensagem foi preservada; tente recuperar a resposta.";
-                console.warn("chat_reply_not_complete", { issue, finishReason });
+                  finishReason === "content-filter"
+                    ? "O provedor interrompeu a resposta por uma regra de segurança. Sua mensagem foi preservada."
+                    : finishReason === "length"
+                      ? "O limite de geração foi atingido antes de uma frase completa. Sua mensagem foi preservada; tente recuperar a resposta."
+                      : "Não foi possível obter uma resposta válida. Sua mensagem foi preservada.";
+                console.warn("chat_reply_not_complete", { finishReason });
                 return;
               }
-              const visibleReply = normalizeAssistantThoughts(reply);
+              if (prepared.status === "limited") {
+                generationNotice = prepared.trimmed
+                  ? "A IA atingiu o limite de geração. O trecho completo da resposta foi salvo; apenas o final interrompido foi retirado. Você pode continuar a história ou gerar outra versão."
+                  : "A IA atingiu o limite de geração, mas a resposta terminou em uma frase completa e foi salva. Você pode continuar a história.";
+              }
+              const visibleReply = prepared.text;
               const cleanedReply = removeGenerationLoops(
                 explicitlyAbsent || body.thoughts !== true
                   ? withoutPrivateThoughts(visibleReply)
@@ -1431,6 +1437,7 @@ export function createChatHandlers(mode: ChatMode) {
           stream: confirmPersistedChatStream(modelStream, () => ({
             saved: savedAssistant,
             ...(generationFailure ? { error: generationFailure } : {}),
+            ...(generationNotice ? { notice: generationNotice } : {}),
           })),
         });
       } catch (responseError) {

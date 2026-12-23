@@ -7,7 +7,7 @@ import type { UIMessageChunk } from "ai";
  */
 export function confirmPersistedChatStream(
   stream: ReadableStream<UIMessageChunk>,
-  outcome: () => { saved: boolean; error?: string },
+  outcome: () => { saved: boolean; error?: string; notice?: string },
 ): ReadableStream<UIMessageChunk> {
   let finish: UIMessageChunk | undefined;
   let failed = false;
@@ -24,8 +24,11 @@ export function confirmPersistedChatStream(
       flush(controller) {
         if (failed) return;
         const result = outcome();
-        if (result.saved && finish) controller.enqueue(finish);
-        else
+        if (result.saved && finish) {
+          if (result.notice)
+            controller.enqueue({ type: "data-chat-notice", data: result.notice, transient: true });
+          controller.enqueue(finish);
+        } else
           controller.enqueue({
             type: "error",
             errorText:

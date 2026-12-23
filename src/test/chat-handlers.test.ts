@@ -4,6 +4,7 @@ import { createChatHandlers } from "@/lib/server/chat-handlers";
 const state = vi.hoisted(() => ({
   database: null as unknown,
   stream: null as unknown,
+  simulatedFinish: null as { text: string; finishReason: string } | null,
 }));
 
 vi.mock("@supabase/supabase-js", () => ({ createClient: () => state.database }));
@@ -16,8 +17,15 @@ vi.mock("ai", async (importOriginal) => ({
     return {
       toUIMessageStream: () =>
         new ReadableStream({
-          start(controller) {
-            controller.enqueue({ type: "finish", finishReason: "stop" });
+          async start(controller) {
+            const event = state.simulatedFinish;
+            controller.enqueue({ type: "finish", finishReason: event?.finishReason ?? "stop" });
+            if (event)
+              await (
+                options as {
+                  onFinish: (event: { text: string; finishReason: string }) => Promise<void>;
+                }
+              ).onFinish(event);
             controller.close();
           },
         }),
@@ -93,28 +101,30 @@ function mockDatabase(
         then(resolve: (value: unknown) => unknown) {
           reads.push({ table, filters: { ...filters }, selection });
           const rows =
-            table === "stories"
-              ? [
-                  {
-                    id: storyId,
-                    character_id: storyCharacter,
-                    is_legacy: legacy,
-                    archived_at: archived ? "2026-01-01" : null,
-                  },
-                ]
-              : table === "characters"
+            table === "messages" && selection === "story_id" && single
+              ? [{ id: filters["id"], story_id: storyId }]
+              : table === "stories"
                 ? [
                     {
-                      id: characterId,
-                      name: "Flora",
-                      user_id: userId,
-                      opening_scene: "Abertura fictícia",
-                      background: "Cenário fictício",
+                      id: storyId,
+                      character_id: storyCharacter,
+                      is_legacy: legacy,
+                      archived_at: archived ? "2026-01-01" : null,
                     },
                   ]
-                : table === "messages"
-                  ? history
-                  : [];
+                : table === "characters"
+                  ? [
+                      {
+                        id: characterId,
+                        name: "Flora",
+                        user_id: userId,
+                        opening_scene: "Abertura fictícia",
+                        background: "Cenário fictício",
+                      },
+                    ]
+                  : table === "messages"
+                    ? history
+                    : [];
           const matching = filters["id"]
             ? rows.filter((row) => "id" in row && row.id === filters["id"])
             : rows;
@@ -126,6 +136,7 @@ function mockDatabase(
   };
   state.database = database;
   state.stream = null;
+  state.simulatedFinish = null;
   return { reads, calls, inserts };
 }
 
@@ -301,7 +312,29 @@ it("continues without forced developments and suppresses thoughts for explicit a
 describe("Completion and formatting guard before persistence", () => {
   for (const mode of ["legacy", "story"] as const) {
     const multi = mode === "story";
-    it(`${mode}: does not save a truncated answer or replacement and releases the claim`, async () => {
+    it(`${mode}: persists a normal send and exposes a notice rather than a stream error for a cut ending`, async () => {
+      vi.stubEnv("HYSTO_MULTI_STORIES", String(multi));
+      const db = mockDatabase();
+      state.simulatedFinish = {
+        text: '"Acho uma ótima ideia. Mas precisamos',
+        finishReason: "length",
+      };
+      const result = await post(mode);
+      expect(result.status).toBe(200);
+      const payload = await result.text();
+      expect(db.inserts).toHaveLength(1);
+      expect(db.inserts[0]).toMatchObject({
+        role: "assistant",
+        content: '"Acho uma ótima ideia."',
+        reply_to_message_id: clientMessageId,
+      });
+      expect(payload).toContain("data-chat-notice");
+      expect(payload).toContain('"type":"finish"');
+      expect(payload).not.toContain('"type":"error"');
+      expect(db.calls.at(-1)?.name).toBe("release_chat_generation");
+    });
+
+    it(`${mode}: does not save an answer without a complete prefix on length and releases the claim`, async () => {
       vi.stubEnv("HYSTO_MULTI_STORIES", String(multi));
       const db = mockDatabase();
       expect((await post(mode)).status).toBe(200);
@@ -311,7 +344,7 @@ describe("Completion and formatting guard before persistence", () => {
         }
       ).onFinish;
       await finish({
-        text: '"Não é uma má ideia. Espalhar o rebanho dificulta o trabalho de qualquer agente que',
+        text: '"Espalhar o rebanho dificulta o trabalho de qualquer agente que',
         finishReason: "length",
       });
       expect(db.inserts).toEqual([]);
@@ -320,13 +353,31 @@ describe("Completion and formatting guard before persistence", () => {
       expect((await post(mode, { regenerateMessageId: replyId })).status).toBe(200);
       await (state.stream as { onFinish: typeof finish }).onFinish({
         text: '"A resposta acabou antes de',
-        finishReason: "stop",
+        finishReason: "length",
       });
       expect(alternative.calls.some((c) => c.name.includes("finish_"))).toBe(false);
       expect(alternative.calls.at(-1)?.name).toBe("release_assistant_regeneration");
     });
 
-    it(`${mode}: rejects ambiguous dangling formatting but permits a complete thought block`, async () => {
+    it(`${mode}: saves a valid provider other response and completed length prefix`, async () => {
+      vi.stubEnv("HYSTO_MULTI_STORIES", String(multi));
+      for (const [finishReason, text, expected] of [
+        ["other", "— Tudo bem", "— Tudo bem"],
+        ["length", '"Boa ideia."', '"Boa ideia."'],
+        ["length", '"Boa ideia. O que podemos', '"Boa ideia."'],
+      ]) {
+        const db = mockDatabase([reply, turn]);
+        expect((await post(mode, { regenerateMessageId: replyId })).status).toBe(200);
+        await (
+          state.stream as {
+            onFinish: (event: { text: string; finishReason: string }) => Promise<void>;
+          }
+        ).onFinish({ text: text!, finishReason: finishReason! });
+        expect(db.calls.find((c) => c.name.includes("finish_"))?.args["p_content"]).toBe(expected);
+      }
+    });
+
+    it(`${mode}: keeps a normal stop despite ambiguous dangling formatting and permits a complete thought block`, async () => {
       vi.stubEnv("HYSTO_MULTI_STORIES", String(multi));
       const db = mockDatabase([reply, turn]);
       expect((await post(mode, { regenerateMessageId: replyId, thoughts: true })).status).toBe(200);
@@ -338,7 +389,9 @@ describe("Completion and formatting guard before persistence", () => {
         text: '*Ele ponderou.*\n\nDispersar o grupo reduz o risco.*\n\n"Boa ideia."',
         finishReason: "stop",
       });
-      expect(db.calls.some((c) => c.name.includes("finish_"))).toBe(false);
+      expect(db.calls.find((c) => c.name.includes("finish_"))?.args["p_content"]).toContain(
+        "Dispersar o grupo reduz o risco.",
+      );
       const valid = mockDatabase([reply, turn]);
       expect((await post(mode, { regenerateMessageId: replyId, thoughts: true })).status).toBe(200);
       await (

@@ -44,39 +44,33 @@ export function normalizeAssistantThoughts(value: string): string {
   );
 }
 
-/** Refuse a cut-off turn rather than authoring the missing words ourselves. */
-export function assistantReplyIssue(
-  raw: string,
-  finishReason: string,
-): "incomplete" | "format" | null {
-  if (finishReason !== "stop") return "incomplete";
-  const text = normalizeAssistantThoughts(raw).trim();
-  if (!text) return "incomplete";
-  // Explicit tags must be paired. Repeated opening tags are tolerated as
-  // closing tags, as in the existing display parser.
-  const markers = text.match(/\[\/?pensamento\]/g) ?? [];
+export type PreparedAssistantReply =
+  | { status: "ready"; text: string }
+  | { status: "limited"; text: string; trimmed: boolean }
+  | { status: "rejected" };
+
+/** Formatting is not a signal of provider failure. Repair only explicit markers
+ * and do not treat ordinary prose as a thought or delete a valid response. */
+function closeExplicitThoughts(value: string): string {
   let inside = false;
-  for (const marker of markers) {
-    if (inside) inside = false;
-    else if (marker === "[pensamento]") inside = true;
-    else return "format";
-  }
-  if (inside) return "format";
-  const segments = parseNarrativeSegments(text);
-  for (const { type, text: segment } of segments) {
-    if (type !== "body") continue;
-    // A paragraph with a lone asterisk (as in the reported capture) is
-    // ambiguous: don't turn ordinary narration into a thought by guessing.
-    for (const paragraph of segment.split(/\n\s*\n/)) {
-      const trimmed = paragraph.trim();
-      const emphasis = [...trimmed.matchAll(/(?<!\\)\*+/g)].map((marker) => marker[0].length);
-      if (
-        (trimmed.startsWith("*") || trimmed.endsWith("*")) &&
-        [1, 2, 3].some((length) => emphasis.filter((size) => size === length).length % 2 !== 0)
-      )
-        return "format";
+  const text = value.replace(/\[\/?pensamento\]/g, (marker) => {
+    if (inside) {
+      inside = false;
+      return "[/pensamento]";
     }
-  }
+    if (marker === "[pensamento]") {
+      inside = true;
+      return marker;
+    }
+    return "";
+  });
+  return inside ? text.trimEnd() + "[/pensamento]" : text;
+}
+
+/** Check a candidate ending only when the provider reports a token limit.
+ * Missing punctuation, quotes and Markdown must NEVER reject a normal stop. */
+function completeBoundary(value: string): boolean {
+  const segments = parseNarrativeSegments(value);
   const last =
     segments
       .at(-1)
@@ -84,10 +78,52 @@ export function assistantReplyIssue(
       .split(/\n\s*\n/)
       .at(-1)
       ?.trim() ?? "";
-  // A stop can still arrive after an incomplete sentence. Require a natural
-  // terminal punctuation (possibly followed by closing Markdown/quotes).
-  if (!/[.!?…](?:["”»'’)*_\]]*)$/.test(last)) return "incomplete";
-  if (last.startsWith('"') && (last.match(/"/g)?.length ?? 0) % 2 !== 0) return "incomplete";
-  if (last.startsWith("“") && !last.includes("”")) return "incomplete";
-  return null;
+  if (!/[.!?…](?:["”»'’)*_\]]*)$/.test(last)) return false;
+  if (last.startsWith('"') && (last.match(/"/g)?.length ?? 0) % 2 !== 0) return false;
+  if (last.startsWith("“") && !last.includes("”")) return false;
+  if (last.startsWith("«") && !last.includes("»")) return false;
+  // A candidate ending inside an unfinished emphasis span is not a boundary.
+  const stars = [...last.matchAll(/(?<!\\)\*+/g)].map((match) => match[0].length);
+  return ![1, 2, 3].some((length) => stars.filter((size) => size === length).length % 2 !== 0);
+}
+
+/** A closing quotation mark or emphasis delimiter is formatting, not a
+ * newly invented sentence. Only close an explicitly opened final paragraph. */
+function closeBoundaryFormatting(value: string): string {
+  if (!/[.!?…]$/.test(value) || value.endsWith("[/pensamento]")) return value;
+  const paragraph =
+    value
+      .split(/\n\s*\n/)
+      .at(-1)
+      ?.trim() ?? "";
+  if (paragraph.startsWith('"') && (paragraph.match(/"/g)?.length ?? 0) === 1) return value + '"';
+  if (paragraph.startsWith("“") && !paragraph.includes("”")) return value + "”";
+  if (paragraph.startsWith("«") && !paragraph.includes("»")) return value + "»";
+  if (paragraph.startsWith("*") && !paragraph.slice(1).includes("*")) return value + "*";
+  return value;
+}
+
+export function prepareAssistantReply(raw: string, finishReason: string): PreparedAssistantReply {
+  // Do not save moderation-blocked output, tool calls, transport failures or
+  // an empty answer. Unknown/other is a normal terminator on some adapters.
+  if (!["stop", "other", "length"].includes(finishReason)) return { status: "rejected" };
+  const text = closeExplicitThoughts(normalizeAssistantThoughts(raw)).trim();
+  if (!parseNarrativeSegments(text).some((part) => /[\p{L}\p{N}]/u.test(part.text))) {
+    return { status: "rejected" };
+  }
+  if (finishReason !== "length") return { status: "ready", text };
+  const closedText = closeBoundaryFormatting(text);
+  if (completeBoundary(closedText)) return { status: "limited", text: closedText, trimmed: false };
+
+  // Limit reached mid-sentence: keep the longest complete prefix already
+  // generated, never fabricate a continuation. An explicit thought closer
+  // may be appended as formatting, not narrative. Never split a marker.
+  const ends = [...text.matchAll(/[.!?…]+["”»'’)*_]*(?:\[\/pensamento\])?(?=\s|$)/g)];
+  for (const match of ends.reverse()) {
+    const prefix = closeBoundaryFormatting(
+      closeExplicitThoughts(text.slice(0, match.index! + match[0].length)).trim(),
+    );
+    if (completeBoundary(prefix)) return { status: "limited", text: prefix, trimmed: true };
+  }
+  return { status: "rejected" };
 }

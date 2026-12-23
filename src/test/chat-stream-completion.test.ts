@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { UIMessageChunk } from "ai";
 import { confirmPersistedChatStream } from "@/lib/server/chat-stream-completion";
 
-async function collect(saved: boolean, chunks: UIMessageChunk[], error?: string) {
+async function collect(saved: boolean, chunks: UIMessageChunk[], error?: string, notice?: string) {
   const source = new ReadableStream<UIMessageChunk>({
     start(controller) {
       chunks.forEach((chunk) => controller.enqueue(chunk));
@@ -12,6 +12,7 @@ async function collect(saved: boolean, chunks: UIMessageChunk[], error?: string)
   const reader = confirmPersistedChatStream(source, () => ({
     saved,
     ...(error ? { error } : {}),
+    ...(notice ? { notice } : {}),
   })).getReader();
   const result: UIMessageChunk[] = [];
   for (;;) {
@@ -26,6 +27,15 @@ describe("Chat stream completion confirmation", () => {
     expect(await collect(true, [finish])).toEqual([finish]);
     expect(await collect(false, [finish], "Resposta incompleta")).toEqual([
       { type: "error", errorText: "Resposta incompleta" },
+    ]);
+  });
+  it("reports a nonblocking notice only after a limited response has been saved", async () => {
+    expect(await collect(true, [finish], undefined, "Limite atingido")).toEqual([
+      { type: "data-chat-notice", data: "Limite atingido", transient: true },
+      finish,
+    ]);
+    expect(await collect(false, [finish], "Erro", "Limite atingido")).toEqual([
+      { type: "error", errorText: "Erro" },
     ]);
   });
   it("does not override the provider's existing error or abort", async () => {

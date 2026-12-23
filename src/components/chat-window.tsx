@@ -361,6 +361,7 @@ export function ChatWindow({
   const personaIdRef = useRef(personaId);
   personaIdRef.current = personaId;
   const [errorHidden, setErrorHidden] = useState(false);
+  const [generationNotice, setGenerationNotice] = useState<string | null>(null);
   const thoughtsRef = useRef(showThoughts);
   const aiProviderRef = useRef<AiProvider>(aiProvider);
   const knowledgeModeRef = useRef(knowledgeMode);
@@ -619,17 +620,20 @@ export function ChatWindow({
     messages: initial,
     transport,
     throttle: 50,
+    onData: (part) => {
+      if (part.type === "data-chat-notice" && typeof part.data === "string")
+        setGenerationNotice(part.data);
+    },
     onFinish: ({ isError }) => {
       // The SDK also calls onFinish after onError; reconciliation must run only once.
       if (isError) return;
-      const fromAlternative = regenerateIdRef.current !== null;
       regenerateIdRef.current = null;
       retryMessageIdRef.current = null;
       pendingClientMessageIdRef.current = null;
       const finishedTurn = submittedTurnRef.current;
       submittedTurnRef.current = null;
       // Keep the lock until the persisted conversation is synchronized.
-      void reconcileFinishedTurn(fromAlternative, finishedTurn);
+      void reconcileFinishedTurn(true, finishedTurn);
     },
     onError: () => {
       const failedTurn = submittedTurnRef.current;
@@ -739,6 +743,7 @@ export function ChatWindow({
     }
     sendingLock.current = true;
     setErrorHidden(true);
+    setGenerationNotice(null);
     const clientMessageId = retry?.id ?? crypto.randomUUID();
     savePendingTurn(chatStorage, user.id, conversationId, { id: clientMessageId, text });
     setUnconfirmedTurn({ id: clientMessageId, text });
@@ -912,6 +917,7 @@ export function ChatWindow({
   async function deleteFailedMessage() {
     // Dismiss the error only. Never delete a saved message implicitly.
     setErrorHidden(true);
+    setGenerationNotice(null);
     await qc.invalidateQueries({ queryKey: messageQuery.queryKey });
   }
 
@@ -929,6 +935,7 @@ export function ChatWindow({
       const pending = latestPendingUserTurn(history);
       if (!pending) {
         setErrorHidden(true);
+        setGenerationNotice(null);
         alert("Não há mensagem pendente. O histórico foi atualizado.");
         return;
       }
@@ -952,6 +959,7 @@ export function ChatWindow({
       retryMessageIdRef.current = pending.id;
       pendingClientMessageIdRef.current = crypto.randomUUID();
       setErrorHidden(true);
+      setGenerationNotice(null);
       generationStarted = true;
       await regenerate();
     } catch (retryError) {
@@ -1050,6 +1058,7 @@ export function ChatWindow({
     regenerateIdRef.current = id;
     pendingClientMessageIdRef.current = crypto.randomUUID();
     setErrorHidden(true);
+    setGenerationNotice(null);
     try {
       await regenerate();
     } catch (generationError) {
@@ -1699,6 +1708,26 @@ export function ChatWindow({
             })}
             {status === "submitted" && (
               <Shimmer className="pl-2 text-sm">{`${character.name} está escrevendo...`}</Shimmer>
+            )}
+            {generationNotice && !busy && (
+              <div
+                role="status"
+                className="rounded-xl border border-primary/30 bg-primary/5 px-4 py-3 text-sm text-muted-foreground"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <p>{generationNotice}</p>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="size-7 shrink-0"
+                    aria-label="Dispensar aviso de geração"
+                    onClick={() => setGenerationNotice(null)}
+                  >
+                    <X className="size-4" />
+                  </Button>
+                </div>
+              </div>
             )}
             {error && !errorHidden && (
               <div className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
