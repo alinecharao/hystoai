@@ -312,6 +312,26 @@ it("continues without forced developments and suppresses thoughts for explicit a
 describe("Completion and formatting guard before persistence", () => {
   for (const mode of ["legacy", "story"] as const) {
     const multi = mode === "story";
+    it(`${mode}: holds the story open and saves an answer without unauthorized end marker`, async () => {
+      vi.stubEnv("HYSTO_MULTI_STORIES", String(multi));
+      const db = mockDatabase();
+      state.simulatedFinish = {
+        text: '*Ele segurou a porta.*\n\n"Vamos continuar?"\n\n**FIM**',
+        finishReason: "stop",
+      };
+      const result = await post(mode);
+      expect(result.status).toBe(200);
+      await result.text();
+      const generation = state.stream as { system: string };
+      expect(generation.system).toContain("PORTUGUÊS BRASILEIRO");
+      expect(generation.system).toContain("SEM FINAL AUTOMÁTICO");
+      expect(generation.system).toContain("CONTINUIDADE SEM REPETIÇÃO");
+      expect(db.inserts[0]).toMatchObject({
+        role: "assistant",
+        content: '*Ele segurou a porta.*\n\n"Vamos continuar?"',
+      });
+    });
+
     it(`${mode}: persists a normal send and exposes a notice rather than a stream error for a cut ending`, async () => {
       vi.stubEnv("HYSTO_MULTI_STORIES", String(multi));
       const db = mockDatabase();

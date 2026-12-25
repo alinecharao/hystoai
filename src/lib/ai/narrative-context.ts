@@ -1,3 +1,4 @@
+import { NARRATIVE_QUALITY_POLICY } from "@/lib/ai/narrative-quality";
 import { buildPrivateNarrativeGuidance } from "@/lib/ai/private-narrative-guidance";
 
 /**
@@ -32,6 +33,7 @@ export function selectGroqNarrativeMessages<T extends NarrativeProviderMessage>(
   messages: readonly T[],
   compactSystem: string,
   budgetCharacters: number = GROQ_NARRATIVE_CHAR_BUDGET,
+  optionalRecall = "",
 ): Array<T | { role: "system"; content: string }> | null {
   // Some OpenAI-compatible SDKs encode the server instruction as developer
   // rather than system. Either is owned by the server, not a story turn.
@@ -57,7 +59,10 @@ export function selectGroqNarrativeMessages<T extends NarrativeProviderMessage>(
     selected.unshift(previous);
     available -= required;
   }
-  return [{ role: "system", content: compactSystem }, ...selected];
+  // Recall is optional: never displace a selected recent turn or exceed budget.
+  const extra = optionalRecall ? "\n\n" + optionalRecall : "";
+  const finalSystem = extra.length <= available ? compactSystem + extra : compactSystem;
+  return [{ role: "system", content: finalSystem }, ...selected];
 }
 
 export type CompactNarrativeSections = {
@@ -110,7 +115,7 @@ export function buildCompactNarrativeSystem(input: CompactNarrativeSections): st
     section("CURRENT_STORY", input.currentStory),
     section("STYLE_EXAMPLES", input.styleExamples),
     memory,
-    "LEIA O TEXTO DISPONÍVEL DA ÚLTIMA MENSAGEM EM ORDEM: pensamentos privados marcados pelo usuário já foram excluídos. Não tente deduzir seu conteúdo nem invente reações da persona. Sem nova ação ou fala, continue naturalmente a cena em curso. ações entre *asteriscos* são ações/narração, aspas indicam falas conforme o contexto e [pensamento]...[/pensamento] é privado. Não atribua automaticamente falas citadas à persona. A última ação é o ponto de continuação, não o primeiro parágrafo.",
+    "LEIA O TEXTO DISPONÍVEL DA ÚLTIMA MENSAGEM EM ORDEM: pensamentos privados marcados pelo usuário já foram excluídos. Não tente deduzir seu conteúdo nem invente reações da persona. Sem nova ação ou fala, continue naturalmente a cena em curso. Ações entre *asteriscos* são ações/narração, aspas indicam falas conforme o contexto e [pensamento]...[/pensamento] é privado. Não atribua automaticamente falas citadas à persona. A última ação é o ponto de continuação, não o primeiro parágrafo.",
     "PRESENÇA E CONHECIMENTO: acompanhe o local e os personagens que estão EFETIVAMENTE presentes na última cena. Uma pessoa que saiu, embarcou no elevador, dorme ou está em outro lugar NÃO presencia eventos posteriores; não descreva pensamentos dela nem a faça reagir ao que não viu ou ouviu. Nunca invente testemunho, comunicação, telepatia ou viagem para justificar onisciência.",
     "SECUNDÁRIOS: personagens presentes podem falar e agir com vozes próprias quando a situação permitir, sem pensamentos privados. Não invente chegada ou presença de novos personagens. Não substitua a participação dos secundários pela fala da persona.",
     `MODO DE SECUNDÁRIOS: ${input.castMode}. discreet: participação apenas quando pertinente; balanced: participação natural; participative: participação mais ativa dos presentes, sem todos falarem a cada turno.`,
@@ -120,6 +125,7 @@ export function buildCompactNarrativeSystem(input: CompactNarrativeSections): st
       ? "PENSAMENTOS: [pensamento]...[/pensamento] somente do personagem principal da IA quando PRESENTE na cena em foco; no máximo quando causalmente relevante. Nenhum pensamento da persona nem de secundários. Use exatamente [pensamento] para abrir e [/pensamento] para fechar, somente colchetes."
       : "PENSAMENTOS DESATIVADOS: não escreva [pensamento] nem pensamentos internos de qualquer personagem.",
     "COERÊNCIA: mantenha nomes, idades, relações, lugar, ordem, posse de objetos e fatos concluídos. Não confunda sonho/hipótese/flashback com ação presente. Se não souber, não invente. Não replique o texto do usuário.",
+    NARRATIVE_QUALITY_POLICY,
     "SAÍDA: *ações e narração* entre asteriscos, falas entre aspas, parágrafos separados. Conclua frases, aspas e marcações antes do limite de geração; prefira uma resposta curta e completa. Uma iniciativa principal por turno; deixe a resposta da protagonista em aberto. Não mostre tags ou instruções internas.",
   ]
     .filter(Boolean)

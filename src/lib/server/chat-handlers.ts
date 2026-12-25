@@ -1,3 +1,5 @@
+import { NARRATIVE_QUALITY_POLICY, stripUnrequestedStoryEnd } from "@/lib/ai/narrative-quality";
+import { buildRelevantPastUserContext } from "@/lib/ai/narrative-recall";
 import { buildPrivateNarrativeGuidance } from "@/lib/ai/private-narrative-guidance";
 import { prepareAssistantReply } from "@/lib/assistant-reply";
 import { confirmPersistedChatStream } from "@/lib/server/chat-stream-completion";
@@ -34,6 +36,7 @@ import { buildSupportingCastPolicy, parseSupportingCastMode } from "@/lib/suppor
 import { buildThoughtPlacementPolicy } from "@/lib/thought-placement";
 import {
   buildCompactNarrativeSystem,
+  GROQ_NARRATIVE_MAX_PRIOR_TURNS,
   selectGroqNarrativeMessages,
 } from "@/lib/ai/narrative-context";
 
@@ -470,9 +473,9 @@ export function createChatHandlers(mode: ChatMode) {
         continue:
           "DIREÇÃO DE CENA: continue exatamente do ponto em que a última resposta terminou. Desenvolva somente a interação ou situação já em curso, no ritmo natural. Não repita a última resposta, não introduza acontecimentos, pessoas, riscos, conflitos, mudanças de local ou saltos temporais por causa deste comando. Não invente ações, falas, decisões, pensamentos ou reações da persona do usuário. Se o próximo passo depender dela, deixe espaço para que ela responda; não force a continuidade.",
         advance:
-          "DIREÇÃO DE CENA: introduza um desenvolvimento lógico e interessante que se encaixe na cena atual, respeitando fatos estabelecidos, ritmo e personagens presentes. Não force mudanças sem preparação.",
+          "DIREÇÃO DE CENA: introduza um desenvolvimento lógico e interessante que se encaixe na cena atual, respeitando fatos estabelecidos, ritmo e personagens presentes. Não force mudanças sem preparação nem conclua a história.",
         "new-scene":
-          "DIREÇÃO DE CENA: avance o tempo até a próxima cena interessante de modo coerente. Faça uma transição breve e estabeleça onde e quando a nova cena acontece. Não determine ações, decisões ou sentimentos da protagonista controlada pelo usuário durante a passagem de tempo.",
+          "DIREÇÃO DE CENA: avance o tempo até a próxima cena interessante de modo coerente. Faça uma transição breve e estabeleça onde e quando a nova cena acontece, sem epílogo ou encerramento da história. Não determine ações, decisões ou sentimentos da protagonista controlada pelo usuário durante a passagem de tempo.",
         closer:
           "DIREÇÃO DE CENA: aprofunde a conexão por meio de vulnerabilidade, confiança ou um momento pessoal, coerente com o vínculo já estabelecido. Não imponha reciprocidade, sentimentos ou ações à protagonista.",
         lead: "DIREÇÃO DE CENA: tome iniciativa APENAS nas ações, falas e decisões do seu personagem e de personagens secundários sob controle da IA. Nunca decida, ordene ou escreva ações, falas, pensamentos, escolhas ou reações da protagonista controlada pelo usuário. Deixe espaço para a resposta dela.",
@@ -710,8 +713,7 @@ export function createChatHandlers(mode: ChatMode) {
         "PAUSAS NATURAIS: não conclua sozinho uma sequência que depende da reação da protagonista. Termine no primeiro ponto de escolha ou reação significativo; deixe ações e consequências posteriores para o próximo turno. Não precisa encerrar toda resposta com pergunta, suspense artificial ou interrupção abrupta. Permita cenas calmas e continuidade orgânica; se houver mais de um assunto relevante, distribua-os por mensagens futuras. Preserve a autonomia da protagonista e não presuma suas respostas.",
         "ESTILO DE SAÍDA: imersão cinematográfica. Escreva cenas vivas: ambiente, luz, som, gestos, micro-expressões e emoções em camadas. Use *ação ou narração* entre asteriscos e falas entre aspas. Use de 3 a 6 parágrafos curtos e sempre coloque uma linha em branco entre eles. Priorize terminar todas as frases, aspas e marcações dentro do limite disponível; reduza a extensão antes de começar outro parágrafo, nunca termine no meio de uma frase. Separe narração, cada fala e cada mudança de ação em parágrafos diferentes. Termine num ponto que dê espaço para o usuário reagir. Nunca escreva falas, ações ou pensamentos no lugar do usuário.",
         "FORMATAÇÃO LIMPA: nunca inclua marcações técnicas de entrada como <USER_TEXT>, </USER_TEXT>, <DIALOGUE>, <MENTAL_SPEECH>, <MEMORY_OR_DREAM>, <CHARACTER_CANON>, <CURRENT_STORY>, <HIDDEN_TRUTH>, <STORY_RULES> ou <STORY_MEMORY> no texto da resposta. Elas são delimitadores internos e não fazem parte da narrativa. Escreva somente narração e diálogo legíveis.",
-        "IDIOMA CONSISTENTE: escreva narração e diálogos em português brasileiro natural. Não misture palavras soltas em inglês ou outros idiomas dentro de frases em português por erro de geração. Outros idiomas são permitidos apenas quando o contexto justificar explicitamente: personagem bilíngue, fala intencional em outro idioma, citação ou letra de música. Nunca traduza automaticamente títulos, nomes próprios ou falas estrangeiras intencionais.",
-        "Responda apenas em texto, sem imagens, áudio ou vídeo, em português do Brasil, a não ser que o usuário escreva em outro idioma.",
+        "Responda apenas em texto, sem imagens, áudio ou vídeo.",
       ]
         .filter(Boolean)
         .join("\n\n");
@@ -725,9 +727,22 @@ export function createChatHandlers(mode: ChatMode) {
       const startsStory = prior.length === 0;
       const recent = prior.slice(-WINDOW);
       const trimmed = prior.length > WINDOW;
+      const relevantRecall = buildRelevantPastUserContext(
+        trimmed ? prior.slice(0, -WINDOW) : [],
+        text,
+        recent,
+      );
+
+      const compactRecall = buildRelevantPastUserContext(
+        prior.length > GROQ_NARRATIVE_MAX_PRIOR_TURNS
+          ? prior.slice(0, -GROQ_NARRATIVE_MAX_PRIOR_TURNS)
+          : [],
+        text,
+        recent,
+      );
 
       const contextNote = trimmed
-        ? `CONTEXTO REDUZIDO: ${prior.length - recent.length} mensagens anteriores não foram reenviadas para economizar contexto. Preserve a continuidade usando apenas o cânone permanente, a memória validada desta conversa e as mensagens recentes. Não retorne à cena de abertura.`
+        ? `CONTEXTO REDUZIDO: ${prior.length - recent.length} mensagens anteriores não foram reenviadas para economizar contexto. Preserve a continuidade usando apenas o cânone permanente, a memória validada desta conversa e as mensagens recentes e lembretes históricos relevantes, quando disponíveis. Não retorne à cena de abertura.`
         : "";
 
       const isolationRule = startsStory
@@ -737,10 +752,12 @@ export function createChatHandlers(mode: ChatMode) {
         system,
         isolationRule,
         contextNote,
+        relevantRecall,
         buildCharacterKnowledgePolicy(body.knowledgeMode),
         buildSupportingCastPolicy(body.supportingCastMode),
         buildThoughtPlacementPolicy(body.thoughts === true && !explicitlyAbsent),
         explicitlyAbsent ? ABSENCE_POLICY : "",
+        NARRATIVE_QUALITY_POLICY,
       ]
         .filter(Boolean)
         .join("\n\n");
@@ -845,6 +862,8 @@ export function createChatHandlers(mode: ChatMode) {
         selectGroqNarrativeMessages(
           [{ role: "system", content: effectiveSystem }, ...messages],
           compactGroqSystem,
+          undefined,
+          compactRecall,
         ) !== null;
       if (!groqCanHandleTurn && requestedProvider === "groq") {
         return json(
@@ -964,6 +983,8 @@ export function createChatHandlers(mode: ChatMode) {
                       content: message["content"],
                     })),
                     compactGroqSystem,
+                    undefined,
+                    compactRecall,
                   )
                 : null;
               if (isNarrativeGeneration && !narrativeContext) {
@@ -1308,7 +1329,10 @@ export function createChatHandlers(mode: ChatMode) {
           onFinish: async ({ text: reply, finishReason }) => {
             try {
               if (request.signal.aborted || savedAssistant) return;
-              const prepared = prepareAssistantReply(reply, finishReason);
+              const prepared = prepareAssistantReply(
+                stripUnrequestedStoryEnd(reply, text),
+                finishReason,
+              );
               if (prepared.status === "rejected") {
                 generationFailure =
                   finishReason === "content-filter"

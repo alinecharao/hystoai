@@ -69,6 +69,23 @@ describe("Lossless Groq narrative context", () => {
     expect(selected?.at(-1)).toBe(latest);
   });
 
+  it("adds optional recall only within spare budget, never displacing recent turns", () => {
+    const turns = [
+      { role: "assistant", content: "A resposta anterior." },
+      { role: "user", content: "Nova fala." },
+    ];
+    const exact = system.length + turns.reduce((sum, turn) => sum + turn.content.length, 0);
+    const recall = "Lembrete histórico antigo.";
+    const tight = selectGroqNarrativeMessages(turns, system, exact, recall)!;
+    expect(tight.map((turn) => turn.content)).toEqual([
+      system,
+      ...turns.map((turn) => turn.content),
+    ]);
+    const loose = selectGroqNarrativeMessages(turns, system, exact + recall.length + 2, recall)!;
+    expect(loose[0]?.content).toContain(recall);
+    expect(loose.slice(1)).toEqual(turns);
+  });
+
   it("rejects an empty system or malformed budget", () => {
     expect(selectGroqNarrativeMessages([{ role: "user", content: "ola" }], "", 20)).toBeNull();
     expect(
@@ -97,6 +114,9 @@ describe("Compact narrative truth hierarchy", () => {
   it("keeps the persona, canon and recent story without promoting style examples to events", () => {
     const prompt = buildCompactNarrativeSystem(config);
     expect(prompt).toContain("Christopher Willians");
+    expect(prompt).toContain("PORTUGUÊS BRASILEIRO");
+    expect(prompt).toContain("SEM FINAL AUTOMÁTICO");
+    expect(prompt).toContain("CONTINUIDADE SEM REPETIÇÃO");
     expect(prompt).toContain("Christopher fundou Sonne");
     expect(prompt).toContain("Christopher saiu de elevador");
     expect(prompt).toContain("<CURATED_STORY_MEMORY>");
