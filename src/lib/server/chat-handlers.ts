@@ -1,4 +1,8 @@
-import { NARRATIVE_QUALITY_POLICY, stripUnrequestedStoryEnd } from "@/lib/ai/narrative-quality";
+import {
+  NARRATIVE_QUALITY_POLICY,
+  repairNarrativeNameIntrusions,
+  stripUnrequestedStoryEnd,
+} from "@/lib/ai/narrative-quality";
 import { buildRelevantPastUserContext } from "@/lib/ai/narrative-recall";
 import { buildPrivateNarrativeGuidance } from "@/lib/ai/private-narrative-guidance";
 import { prepareAssistantReply } from "@/lib/assistant-reply";
@@ -730,7 +734,6 @@ export function createChatHandlers(mode: ChatMode) {
       const relevantRecall = buildRelevantPastUserContext(
         trimmed ? prior.slice(0, -WINDOW) : [],
         text,
-        recent,
       );
 
       const compactRecall = buildRelevantPastUserContext(
@@ -738,7 +741,6 @@ export function createChatHandlers(mode: ChatMode) {
           ? prior.slice(0, -GROQ_NARRATIVE_MAX_PRIOR_TURNS)
           : [],
         text,
-        recent,
       );
 
       const contextNote = trimmed
@@ -1321,7 +1323,7 @@ export function createChatHandlers(mode: ChatMode) {
           messages,
           abortSignal: request.signal,
           maxOutputTokens: 1800,
-          temperature: 0.55,
+          temperature: 0.45,
           maxRetries: 0,
           onAbort: async () => {
             await releaseRecoveryClaim();
@@ -1348,7 +1350,7 @@ export function createChatHandlers(mode: ChatMode) {
                   ? "A IA atingiu o limite de geração. O trecho completo da resposta foi salvo; apenas o final interrompido foi retirado. Você pode continuar a história ou gerar outra versão."
                   : "A IA atingiu o limite de geração, mas a resposta terminou em uma frase completa e foi salva. Você pode continuar a história.";
               }
-              const visibleReply = prepared.text;
+              const visibleReply = repairNarrativeNameIntrusions(prepared.text);
               const cleanedReply = removeGenerationLoops(
                 explicitlyAbsent || body.thoughts !== true
                   ? withoutPrivateThoughts(visibleReply)

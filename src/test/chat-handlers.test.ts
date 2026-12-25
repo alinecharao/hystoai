@@ -332,6 +332,27 @@ describe("Completion and formatting guard before persistence", () => {
       });
     });
 
+    it(`${mode}: repairs a stray name in narration before saving, without rejecting a response`, async () => {
+      vi.stubEnv("HYSTO_MULTI_STORIES", String(multi));
+      const db = mockDatabase();
+      state.simulatedFinish = {
+        text: "*Ele desabotoou rapidamente Cyril os primeiros botões do sobretudo.*",
+        finishReason: "stop",
+      };
+      const result = await post(mode);
+      expect(result.status).toBe(200);
+      const payload = await result.text();
+      expect(db.inserts[0]).toMatchObject({
+        role: "assistant",
+        content: "*Ele desabotoou rapidamente os primeiros botões do sobretudo.*",
+      });
+      expect(payload).not.toContain('"type":"error"');
+      expect((state.stream as { system: string; temperature: number }).system).toContain(
+        "função gramatical",
+      );
+      expect((state.stream as { temperature: number }).temperature).toBe(0.45);
+    });
+
     it(`${mode}: persists a normal send and exposes a notice rather than a stream error for a cut ending`, async () => {
       vi.stubEnv("HYSTO_MULTI_STORIES", String(multi));
       const db = mockDatabase();
