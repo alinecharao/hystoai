@@ -16,6 +16,7 @@ import {
   BookMarked,
   Play,
   Search,
+  ArrowUpRight,
   MessageCircleMore,
   Send,
   UserRound,
@@ -30,6 +31,13 @@ import {
   Film,
 } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
+import type { StickToBottomContext } from "use-stick-to-bottom";
+import { HistoryHighlight } from "@/components/history-highlight";
+import {
+  historyContextRange,
+  historyVisibleCount,
+  scrollToHistoryMessage,
+} from "@/lib/history-navigation";
 import {
   Conversation,
   ConversationContent,
@@ -126,6 +134,9 @@ function Avatar({
     </span>
   );
 }
+
+type HistoryRow = { id: string; role: string; content: string; index: number };
+type HistoryJump = { id: string; query: string };
 
 type Persona = {
   id: string;
@@ -331,9 +342,13 @@ export function ChatWindow({
   const [historyPage, setHistoryPage] = useState(0);
   const [historySearchInput, setHistorySearchInput] = useState("");
   const [historySearch, setHistorySearch] = useState("");
-  const [historyRows, setHistoryRows] = useState<{ id: string; role: string; content: string }[]>(
-    [],
-  );
+  const [historyRows, setHistoryRows] = useState<HistoryRow[]>([]);
+  const [historyJump, setHistoryJump] = useState<HistoryJump | null>(null);
+  const [archiveRows, setArchiveRows] = useState<HistoryRow[] | null>(null);
+  const [historyJumpLoading, setHistoryJumpLoading] = useState(false);
+  const jumpClosingRef = useRef(false);
+  const conversationContext = useRef<StickToBottomContext | null>(null);
+  const archiveScrollRef = useRef<HTMLDivElement | null>(null);
   const [historyHasMore, setHistoryHasMore] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState<string | null>(null);
@@ -486,6 +501,37 @@ export function ChatWindow({
     }
   };
 
+  const fetchHistoryRows = async (
+    scopeId: string | null,
+    from: number,
+    to: number,
+  ): Promise<HistoryRow[]> => {
+    const { data, error } = await scopeConversation(
+      supabase.from("messages").select("id, role, content"),
+      scopeId,
+    )
+      .eq("character_id", character.id)
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, to);
+    if (error) throw error;
+    const rows = (data ?? []).map((row, index) => ({ ...row, index: from + index }));
+    const ids = rows.filter((item) => item.role === "assistant").map((item) => item.id);
+    if (!ids.length) return rows;
+    const { data: selected, error: selectionError } = await scopeConversation(
+      supabase.from("assistant_response_versions").select("assistant_message_id, content"),
+      scopeId,
+    )
+      .eq("character_id", character.id)
+      .eq("user_id", user.id)
+      .eq("is_selected", true)
+      .in("assistant_message_id", ids);
+    if (selectionError) throw selectionError;
+    const byId = new Map((selected ?? []).map((item) => [item.assistant_message_id, item.content]));
+    return rows.map((item) => ({ ...item, content: byId.get(item.id) ?? item.content }));
+  };
+
   const loadHistoryPage = async (page: number, search = historySearch) => {
     const requestId = ++historyRequestIdRef.current;
     setHistoryLoading(true);
@@ -493,49 +539,18 @@ export function ChatWindow({
     try {
       const scopeId = storyId ?? (await resolveLegacyStory(supabase, user.id, character.id));
       const bounds = historyPageRange(page);
-      const fetchRows = async (from: number, to: number) => {
-        const { data, error } = await scopeConversation(
-          supabase.from("messages").select("id, role, content"),
-          scopeId,
-        )
-          .eq("character_id", character.id)
-          .eq("user_id", user.id)
-          .order("created_at", { ascending: true })
-          .order("id", { ascending: true })
-          .range(from, to);
-        if (error) throw error;
-        const rows = data ?? [];
-        const ids = rows.filter((item) => item.role === "assistant").map((item) => item.id);
-        if (!ids.length) return rows;
-        const { data: selected, error: selectionError } = await scopeConversation(
-          supabase.from("assistant_response_versions").select("assistant_message_id, content"),
-          scopeId,
-        )
-          .eq("character_id", character.id)
-          .eq("user_id", user.id)
-          .eq("is_selected", true)
-          .in("assistant_message_id", ids);
-        if (selectionError) throw selectionError;
-        const byId = new Map(
-          (selected ?? []).map((item) => [item.assistant_message_id, item.content]),
-        );
-        return rows.map((item) => ({ ...item, content: byId.get(item.id) ?? item.content }));
-      };
       let pageRows;
-      if (!search.trim()) pageRows = await fetchRows(bounds.from, bounds.to);
+      if (!search.trim()) pageRows = await fetchHistoryRows(scopeId, bounds.from, bounds.to);
       else {
-        const matched: { id: string; role: string; content: string }[] = [];
+        const matched: HistoryRow[] = [];
         let seen = 0;
         const batchSize = 100;
         for (let offset = 0; ; offset += batchSize) {
           if (requestId !== historyRequestIdRef.current) return;
-          const rows = await fetchRows(offset, offset + batchSize - 1);
+          const rows = await fetchHistoryRows(scopeId, offset, offset + batchSize - 1);
           if (requestId !== historyRequestIdRef.current) return;
           for (const row of rows) {
-            const visible =
-              row.role === "assistant"
-                ? visibleNarrativeText(row.content, showThoughts && !absentByMessage.has(row.id))
-                : (parseCommand(row.content)?.label ?? visibleNarrativeText(row.content, true));
+            const visible = historyText(row);
             if (historyMatches(visible, search)) {
               if (seen >= bounds.from) matched.push(row);
               seen++;
@@ -562,11 +577,9 @@ export function ChatWindow({
     }
   };
   const openHistory = () => {
-    setHistorySearch("");
-    setHistorySearchInput("");
-    setHistoryRows([]);
     setHistoryDialog(true);
-    void loadHistoryPage(0, "");
+    setHistoryJumpLoading(false);
+    void loadHistoryPage(historyPage, historySearch);
   };
 
   const initial = useMemo<UIMessage[]>(() => toPersistedChatMessages(stored), [stored]);
@@ -741,6 +754,7 @@ export function ChatWindow({
       setUnconfirmedTurn(existing);
       return;
     }
+    setHistoryJump(null);
     sendingLock.current = true;
     setErrorHidden(true);
     setGenerationNotice(null);
@@ -822,6 +836,81 @@ export function ChatWindow({
     }
     return result;
   }, [messages, character.name, versionsByMessage]);
+  const historyText = (row: HistoryRow) =>
+    row.role === "assistant"
+      ? sceneThoughtSegments(character.name, row.content)
+          .filter(
+            (segment) => segment.type === "body" || (showThoughts && !absentByMessage.has(row.id)),
+          )
+          .map((segment) => segment.text)
+          .join("\n")
+      : (parseCommand(row.content)?.label ?? visibleNarrativeText(row.content, true));
+
+  const goToHistoryMessage = async (row: HistoryRow) => {
+    if (historyLoading || historyJumpLoading) return;
+    setHistoryError(null);
+    const query = historySearch;
+    const count = historyVisibleCount(
+      messages.map((message) => message.id),
+      row.id,
+      visibleCount,
+    );
+    if (count !== null) {
+      setArchiveRows(null);
+      conversationContext.current?.stopScroll();
+      setVisibleCount(count);
+    } else {
+      const requestId = ++historyRequestIdRef.current;
+      setHistoryJumpLoading(true);
+      try {
+        const scopeId = storyId ?? (await resolveLegacyStory(supabase, user.id, character.id));
+        const { from, to } = historyContextRange(row.index);
+        const context = await fetchHistoryRows(scopeId, from, to);
+        if (requestId !== historyRequestIdRef.current) return;
+        if (!context.some((item) => item.id === row.id))
+          throw new Error(
+            "A mensagem mudou de posição ou foi excluída. Atualize a busca e tente novamente.",
+          );
+        setArchiveRows(context);
+      } catch (error) {
+        if (requestId === historyRequestIdRef.current)
+          setHistoryError(
+            error instanceof Error ? error.message : "Não foi possível abrir a mensagem.",
+          );
+        return;
+      } finally {
+        if (requestId === historyRequestIdRef.current) setHistoryJumpLoading(false);
+      }
+    }
+    jumpClosingRef.current = true;
+    setHistoryJump({ id: row.id, query });
+    setHistoryDialog(false);
+  };
+
+  useEffect(() => {
+    if (!historyJump || historyDialog) return;
+    let cleanup: (() => void) | undefined;
+    const frame = requestAnimationFrame(() => {
+      const scroll = archiveRows
+        ? archiveScrollRef.current
+        : conversationContext.current?.scrollRef.current;
+      if (!scroll) return;
+      if (!archiveRows) conversationContext.current?.stopScroll();
+      cleanup = scrollToHistoryMessage(scroll, historyJump.id, historyJump.query);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      cleanup?.();
+    };
+  }, [historyJump, archiveRows, historyDialog]);
+
+  const returnToRecent = () => {
+    setHistoryJump(null);
+    setArchiveRows(null);
+    setVisibleCount(15);
+    requestAnimationFrame(() => void conversationContext.current?.scrollToBottom("instant"));
+  };
+
   const assistantOrdinals = useMemo(() => assistantTurnOrdinals(messages), [messages]);
 
   async function exportChat(format: "txt" | "json") {
@@ -1169,10 +1258,22 @@ export function ChatWindow({
         open={historyDialog}
         onOpenChange={(open) => {
           setHistoryDialog(open);
-          if (!open) historyRequestIdRef.current += 1;
+          if (!open) {
+            historyRequestIdRef.current += 1;
+            setHistoryLoading(false);
+            setHistoryJumpLoading(false);
+          }
         }}
       >
-        <DialogContent className="editorial-profile-dialog editorial-aux-dialog flex h-[85dvh] max-h-[760px] w-[calc(100%_-_1.25rem)] max-w-2xl flex-col overflow-hidden rounded-xl">
+        <DialogContent
+          onCloseAutoFocus={(event) => {
+            if (jumpClosingRef.current) {
+              event.preventDefault();
+              jumpClosingRef.current = false;
+            }
+          }}
+          className="editorial-profile-dialog editorial-aux-dialog flex h-[85dvh] max-h-[760px] w-[calc(100%_-_1.25rem)] max-w-2xl flex-col overflow-hidden rounded-xl"
+        >
           <DialogTitle className="pr-12 font-display text-2xl">
             Histórico desde o início
           </DialogTitle>
@@ -1197,16 +1298,18 @@ export function ChatWindow({
               onChange={(e) => setHistorySearchInput(e.target.value)}
               maxLength={200}
             />
-            <Button type="submit" variant="outline">
+            <Button type="submit" variant="outline" disabled={historyJumpLoading}>
               <Search className="size-4" /> Buscar
             </Button>
             {historySearch && (
               <Button
                 type="button"
                 variant="ghost"
+                disabled={historyJumpLoading}
                 onClick={() => {
                   setHistorySearch("");
                   setHistorySearchInput("");
+                  setHistoryRows([]);
                   void loadHistoryPage(0, "");
                 }}
               >
@@ -1225,43 +1328,55 @@ export function ChatWindow({
                 {historySearch ? "Nenhuma mensagem encontrada." : "Nenhuma mensagem nesta página."}
               </p>
             )}
-            {historyRows.map((message) => (
-              <div key={message.id} className="rounded-xl border border-border/60 p-3">
-                <p className="mb-2 text-xs font-semibold text-muted-foreground">
-                  {message.role === "user" ? activePersona?.name || "Você" : character.name}
-                </p>
-                <div className="whitespace-pre-wrap break-words text-sm leading-relaxed">
-                  {message.role === "assistant"
-                    ? visibleNarrativeText(
-                        message.content,
-                        showThoughts && !absentByMessage.has(message.id),
-                      )
-                    : (parseCommand(message.content)?.label ??
-                      visibleNarrativeText(message.content, true))}
-                </div>
-                {responseVersionsEnabled && message.role === "assistant" && (
-                  <Button
+            {historyJumpLoading && <EditorialLoading>Localizando mensagem...</EditorialLoading>}
+            {!historyLoading &&
+              historyRows.map((message) => (
+                <div
+                  key={message.id}
+                  className="rounded-xl border border-border/60 transition hover:border-primary/70"
+                >
+                  <button
                     type="button"
-                    variant="outline"
-                    size="sm"
-                    className="mt-3"
-                    onClick={() => {
-                      setHistoryDialog(false);
-                      setVersionViewerMessageId(message.id);
-                    }}
+                    disabled={historyLoading || historyJumpLoading}
+                    onClick={() => void goToHistoryMessage(message)}
+                    className="block w-full rounded-xl p-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60"
                   >
-                    Consultar versões desta resposta
-                  </Button>
-                )}
-              </div>
-            ))}
+                    <div className="mb-2 flex items-center justify-between gap-3">
+                      <span className="text-xs font-semibold text-muted-foreground">
+                        {message.role === "user" ? activePersona?.name || "Você" : character.name}
+                      </span>
+                      <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-primary">
+                        Ir para mensagem <ArrowUpRight className="size-3.5" aria-hidden="true" />
+                      </span>
+                    </div>
+                    <span className="block whitespace-pre-wrap break-words text-sm leading-relaxed">
+                      <HistoryHighlight text={historyText(message)} query={historySearch} />
+                    </span>
+                  </button>
+                  {responseVersionsEnabled && message.role === "assistant" && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="mx-3 mb-3"
+                      disabled={historyJumpLoading || historyLoading}
+                      onClick={() => {
+                        setHistoryDialog(false);
+                        setVersionViewerMessageId(message.id);
+                      }}
+                    >
+                      Consultar versões desta resposta
+                    </Button>
+                  )}
+                </div>
+              ))}
           </div>
           <div className="flex shrink-0 items-center justify-between gap-3 border-t border-border pt-3">
             <Button
               type="button"
               variant="outline"
               size="sm"
-              disabled={historyLoading || historyPage === 0}
+              disabled={historyLoading || historyJumpLoading || historyPage === 0}
               onClick={() => void loadHistoryPage(historyPage - 1)}
             >
               Anterior
@@ -1271,7 +1386,7 @@ export function ChatWindow({
               type="button"
               variant="outline"
               size="sm"
-              disabled={historyLoading || !historyHasMore}
+              disabled={historyLoading || historyJumpLoading || !historyHasMore}
               onClick={() => void loadHistoryPage(historyPage + 1)}
             >
               Próxima
@@ -1395,7 +1510,7 @@ export function ChatWindow({
                   type="button"
                   variant="outline"
                   size="icon"
-                  className="hidden size-10 sm:inline-flex"
+                  className={archiveRows ? "size-10" : "hidden size-10 sm:inline-flex"}
                   onClick={openHistory}
                   aria-label="Buscar no histórico"
                   title="Buscar no histórico"
@@ -1442,7 +1557,55 @@ export function ChatWindow({
           </div>
         </header>
 
-        <Conversation className="relative z-10 min-h-0">
+        {archiveRows ? (
+          <>
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-card/80 px-4 py-2">
+              <span className="text-xs text-muted-foreground">
+                Trecho do histórico · somente leitura
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button type="button" variant="ghost" size="sm" onClick={openHistory}>
+                  <Search className="size-4" /> Voltar à busca
+                </Button>
+                <Button type="button" variant="outline" size="sm" onClick={returnToRecent}>
+                  Voltar às mensagens recentes
+                </Button>
+              </div>
+            </div>
+            <div
+              ref={archiveScrollRef}
+              className="editorial-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain"
+              role="log"
+              aria-label="Trecho do histórico"
+            >
+              <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-3 pb-8 pt-5 sm:gap-7 sm:px-7 sm:py-8">
+                {archiveRows.map((row) => (
+                  <div
+                    key={row.id}
+                    data-chat-message={row.id}
+                    tabIndex={-1}
+                    className={historyJump?.id === row.id ? "editorial-history-target" : undefined}
+                  >
+                    <Bubble
+                      character={character}
+                      portraitSrc={image}
+                      personaName={activePersona?.name}
+                      personaPortrait={personaPortrait}
+                      role={row.role}
+                      text={row.content}
+                      showThoughts={showThoughts && !absentByMessage.has(row.id)}
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          </>
+        ) : null}
+        <Conversation
+          contextRef={conversationContext}
+          className={`relative z-10 min-h-0 ${archiveRows ? "hidden" : ""}`}
+          inert={Boolean(archiveRows)}
+        >
           <ConversationContent className="mx-auto w-full max-w-3xl gap-6 px-3 pb-6 pt-5 sm:gap-7 sm:px-7 sm:py-8">
             {character.opening_scene && (
               <Bubble
@@ -1519,7 +1682,12 @@ export function ChatWindow({
                 savedMessage.content.trim() === messageText(message).trim();
 
               return (
-                <div key={message.id} className="group/message" data-chat-message={message.id}>
+                <div
+                  key={message.id}
+                  tabIndex={-1}
+                  className={`group/message ${historyJump?.id === message.id ? "editorial-history-target" : ""}`}
+                  data-chat-message={message.id}
+                >
                   <Bubble
                     character={character}
                     portraitSrc={image}
@@ -1776,7 +1944,10 @@ export function ChatWindow({
           <ConversationScrollButton aria-label="Ir para a última mensagem" />
         </Conversation>
 
-        <footer className="relative z-20 shrink-0 border-t border-border/70 bg-background px-3 pb-[max(.75rem,env(safe-area-inset-bottom))] pt-2 sm:px-6 sm:py-3">
+        <footer
+          inert={Boolean(archiveRows)}
+          className={`relative z-20 shrink-0 border-t border-border/70 bg-background px-3 pb-[max(.75rem,env(safe-area-inset-bottom))] pt-2 sm:px-6 sm:py-3 ${archiveRows ? "hidden" : ""}`}
+        >
           <div className="mx-auto max-w-3xl space-y-2">
             <div className="flex flex-wrap items-center gap-1.5">
               <Button
@@ -2040,9 +2211,10 @@ export function ChatWindow({
           showThoughts={showThoughts}
           onThoughtsChange={changeThoughts}
           busy={busy}
-          blocked={!chatReady || versionChanging || deletingMessages}
+          blocked={!chatReady || versionChanging || deletingMessages || Boolean(archiveRows)}
           exporting={exporting}
           onCommand={(id) => {
+            if (archiveRows) return;
             if (id === "continue" && input.trim()) {
               window.alert("Envie ou apague o rascunho antes de continuar.");
               return;
@@ -2189,7 +2361,7 @@ const Bubble = memo(function Bubble({
       return (
         <div className="flex justify-center">
           <span className="rounded-full border border-primary/40 bg-chat-glass px-4 py-1.5 text-xs text-primary">
-            {command.icon} {command.label}
+            {command.icon} <span data-history-text>{command.label}</span>
           </span>
         </div>
       );
@@ -2217,12 +2389,17 @@ const Bubble = memo(function Bubble({
               key={index}
               className="editorial-narrative my-1 whitespace-pre-wrap break-words rounded-r-md border-l-2 border-primary/60 bg-primary/5 px-3 py-2 italic"
               role="note"
+              data-history-text
               aria-label="Pensamento privado da persona"
             >
               {segment.text}
             </div>
           ) : (
-            <div key={index} className="editorial-narrative whitespace-pre-wrap break-words">
+            <div
+              key={index}
+              data-history-text
+              className="editorial-narrative whitespace-pre-wrap break-words"
+            >
               {segment.text}
             </div>
           ),
@@ -2243,6 +2420,7 @@ const Bubble = memo(function Bubble({
                 <div
                   key={`${segment.type}-${index}`}
                   role="note"
+                  data-history-text
                   aria-label="Pensamento do personagem"
                   className="editorial-narrative my-1 min-w-0 whitespace-pre-wrap break-words rounded-r-lg border-l-2 border-primary/60 bg-primary/5 px-3 py-2 italic text-muted-foreground"
                 >
@@ -2250,12 +2428,11 @@ const Bubble = memo(function Bubble({
                 </div>
               )
             ) : (
-              <MessageResponse
-                key={`${segment.type}-${index}`}
-                className="editorial-narrative prose-chat min-w-0 whitespace-pre-wrap break-words"
-              >
-                {segment.text}
-              </MessageResponse>
+              <div key={`${segment.type}-${index}`} data-history-text className="min-w-0">
+                <MessageResponse className="editorial-narrative prose-chat min-w-0 whitespace-pre-wrap break-words">
+                  {segment.text}
+                </MessageResponse>
+              </div>
             ),
           )}
         </div>

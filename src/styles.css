@@ -262,6 +262,21 @@
   line-height: 1.7;
   overflow-wrap: anywhere;
 }
+.editorial-history-match {
+  background: oklch(0.86 0.13 85);
+  color: oklch(0.22 0.04 70);
+  border-radius: 0.15rem;
+}
+::highlight(hysto-history-match) {
+  background-color: oklch(0.86 0.13 85);
+  color: oklch(0.22 0.04 70);
+}
+.editorial-history-target {
+  outline: 2px solid var(--primary);
+  outline-offset: 5px;
+  border-radius: 0.6rem;
+  background-color: color-mix(in oklch, var(--primary) 7%, transparent);
+}
 .editorial-user-message {
   background: linear-gradient(135deg, oklch(0.28 0.055 190), oklch(0.22 0.035 233));
 }
